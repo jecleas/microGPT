@@ -1,7 +1,7 @@
 // How the page looks and speaks for each kind of model, keyed by the manifest's
 // chat_template. `prepare` turns what the user typed into the text the model sees.
 
-export function createModes({ storyOpening, storyLine, textPiece }) {
+export function createModes({ storyOpening, storyLine }) {
   return {
     story: {
       title: "Story buddy",
@@ -39,24 +39,6 @@ export function createModes({ storyOpening, storyLine, textPiece }) {
       maxLength: 2000,
       options: { temperature: 0.2, topP: 0.9, repetitionPenalty: 1.1 },
       prepare: (text) => text,
-    },
-    text: {
-      title: "Text finisher",
-      region: "The text so far",
-      restart: "New text",
-      labels: ["Write the beginning of something", "Add more"],
-      placeholder: "Add words, or leave this empty and let the model carry on",
-      buttons: { first: "Finish it", next: "Add my text", empty: "Keep going" },
-      hints: {
-        first: "The model carries on from your last word, so you can stop mid-sentence. It can't answer questions.",
-        next: "Your words are underlined. Press Enter to send.",
-        missing: "Write a few words first.",
-        ended: "The model thinks this text is finished. You can still add to it, or start a new one.",
-      },
-      foot: "This is a small model from 2019, trained on web pages. It makes things up and can write unpleasant things. What you write stays in your browser.",
-      maxLength: 2000,
-      options: { temperature: 0.8, topP: 0.9, repetitionPenalty: 1.2 },
-      prepare: textPiece,
     },
   };
 }

@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHost } from "../src/host.js";
 import { chatFormat } from "../src/chat.js";
-import { textFormat, textPiece } from "../src/free-text.js";
 import { storyFormat, storyLine, storyOpening } from "../src/story.js";
 import { streamDecoder } from "../src/text-stream.js";
 import { Llama2cTokenizer } from "../src/tokenizer-llama2c.js";
@@ -109,16 +108,4 @@ test("chat trimming drops whole old turns and keeps the system message", () => {
   assert.match(text, /question 8/);
   assert.equal(format.buildPrompt(letters, turns.slice(droppedTurns), 1024).droppedTurns, 0);
   assert.deepEqual(format.buildPrompt(letters, [{ role: "user", text: "z".repeat(900) }], 1024), { tooLong: true });
-});
-
-test("free text keeps the newest pieces and joins them with one space", () => {
-  assert.equal(textPiece("the end ", true), " the end");
-  assert.equal(textPiece(", and then", true), ", and then");
-  assert.equal(textPiece("It was", false), "It was");
-  const format = { ...textFormat, ids: { eos: 0 } };
-  const turns = Array.from({ length: 12 }, (_, i) => ({ role: "user", text: `[${i}]${"x".repeat(97)}` }));
-  const { tokens, droppedTurns } = format.buildPrompt(letters, turns, 1024);
-  assert.ok(droppedTurns > 0 && tokens.length <= 512);
-  assert.ok(spell(tokens).startsWith(`<0>[${droppedTurns}]`));
-  assert.ok(format.buildPrompt(letters, [{ text: "z".repeat(1000) }], 1024).tooLong);
 });

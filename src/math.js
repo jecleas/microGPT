@@ -1,4 +1,4 @@
-// The number crunching shared by both architectures.
+// The number crunching.
 
 const rounded = new Int32Array(8192); // matvec's input vector, as integers
 
@@ -22,7 +22,7 @@ function matvecFloat(out, w, x) {
 //
 // x is rounded to integers too, because integer arithmetic is about twice as fast here.
 // It gets as many bits as fit without a row's sum overflowing 32 bits: 15 for 576
-// columns, 12 for 3072. Weights are read four at a time and picked apart with shifts,
+// columns, 11 for 4864. Weights are read four at a time and picked apart with shifts,
 // and four rows run side by side.
 function matvecInt8(out, w, x) {
   const { rows, cols, scale, words } = w;
@@ -95,19 +95,19 @@ export function matvec(out, w, x) {
   else matvecFloat(out, w, x);
 }
 
-// out = row `row` of w, added to what is there if `add` is set.
-export function lookUp(out, w, row, add = false) {
+// out = row `row` of w.
+export function lookUp(out, w, row) {
   const { cols, data } = w;
   if (w.dtype === "q4") {
     for (let i = 0, p = row * (cols >> 1); i < cols; i += 2, p++) {
       const scale = w.scale[row * w.groups + (i >> 5)];
-      out[i] = (add ? out[i] : 0) + ((data[p] & 15) - 8) * scale;
-      out[i + 1] = (add ? out[i + 1] : 0) + ((data[p] >> 4) - 8) * scale;
+      out[i] = ((data[p] & 15) - 8) * scale;
+      out[i + 1] = ((data[p] >> 4) - 8) * scale;
     }
     return;
   }
   const scale = w.dtype === "q8" ? w.scale[row] : 1;
-  for (let i = 0, p = row * cols; i < cols; i++, p++) out[i] = (add ? out[i] : 0) + data[p] * scale;
+  for (let i = 0, p = row * cols; i < cols; i++, p++) out[i] = data[p] * scale;
 }
 
 // Attention for one position. keys and values hold every position so far, one row

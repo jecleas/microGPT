@@ -2,7 +2,7 @@
 """Produce reference tokens and logits in models/reference/.
 
     python3 scripts/reference.py stories260k stories15m   # original run.c; needs gcc
-    python3 scripts/reference.py smollm2-135m gpt2        # Hugging Face; needs torch, transformers
+    python3 scripts/reference.py smollm2-135m qwen2.5-0.5b   # Hugging Face; needs torch, transformers
 
 Each .bin file holds N int32 input tokens, then N * vocabulary float32 logits.
 """
@@ -18,7 +18,7 @@ STORIES = {"stories260k": 512, "stories15m": 256}  # steps: the full context of 
 STEPS = 200
 HF = {
     "smollm2-135m": "Why is the sky blue?",
-    "gpt2": "The old lighthouse keeper opened the door and",
+    "qwen2.5-0.5b": "Why is the sky blue?",
 }
 
 

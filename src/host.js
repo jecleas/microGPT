@@ -3,17 +3,14 @@
 import { Sampler } from "./sampler.js";
 import { LlamaCPU } from "./llama.js";
 import { Weights } from "./weights.js";
-import { Gpt2CPU } from "./gpt2.js";
 import { Llama2cTokenizer } from "./tokenizer-llama2c.js";
 import { BpeTokenizer } from "./tokenizer-bpe.js";
 import { streamDecoder } from "./text-stream.js";
 import { storyFormat } from "./story.js";
 import { chatFormat } from "./chat.js";
-import { textFormat } from "./free-text.js";
 
 const PENALTY_WINDOW = 64;
-const MODELS = { llama: LlamaCPU, gpt2: Gpt2CPU };
-const FORMATS = { story: storyFormat, chatml: chatFormat, text: textFormat };
+const FORMATS = { story: storyFormat, chatml: chatFormat };
 
 // Let other events (such as Stop) run. Unlike setTimeout, this is not slowed down.
 function pause() {
@@ -31,7 +28,7 @@ export function createHost(send) {
 
   function finishLoading() {
     if (!tokenizer || weights.missing.size) return;
-    model = new MODELS[manifest.architecture](manifest.config, weights.tensors, maxContext);
+    model = new LlamaCPU(manifest.config, weights.tensors, maxContext);
     weights = null;
     send({ type: "ready", context: model.context });
     if (format.opening) readAhead(format.opening(tokenizer));
@@ -104,7 +101,7 @@ export function createHost(send) {
   const handlers = {
     load(message) {
       manifest = message.manifest;
-      if (manifest.format !== 1 || !MODELS[manifest.architecture] || !FORMATS[manifest.chat_template]) {
+      if (manifest.format !== 1 || manifest.architecture !== "llama" || !FORMATS[manifest.chat_template]) {
         throw new Error("This page is too old for these model files.");
       }
       weights = new Weights(manifest);

@@ -90,18 +90,32 @@ export function startApp(root, catalogue, settings) {
     return files.every((f) => saved.has(f.sha256));
   }
 
+  // Ask before downloading `next`. Meanwhile the page already looks like that model's,
+  // with the current one hidden but still loaded in case the answer is no.
+  function ask(next) {
+    parts.askText.textContent = `${next.name} is a ${Math.round(next.bytes / 1e6)} MB download. ` +
+      (cache.db ? "Your browser keeps it, so you only need to do this once." : "Your browser can't keep it, so this happens on every visit.");
+    parts.title.textContent = modes[next.mode].title;
+    parts.foot.textContent = modes[next.mode].foot;
+    parts.ask.hidden = false;
+    root.classList.add("mg-asking");
+  }
+
+  function stopAsking() {
+    parts.title.textContent = mode.title;
+    parts.foot.textContent = mode.foot;
+    parts.ask.hidden = true;
+    root.classList.remove("mg-asking");
+  }
+
   async function chooseModel() {
     const next = models.find((m) => m.id === parts.model.value);
-    parts.ask.hidden = true;
-    if (next === info) return;
-    if (next.bytes > ASK_ABOVE && !(await isSaved(next))) {
-      if (parts.model.value !== next.id) return; // changed again meanwhile
-      parts.askText.textContent = `${next.name} is a ${Math.round(next.bytes / 1e6)} MB download. ` +
-        (cache.db ? "Your browser keeps it, so you only need to do this once." : "Your browser can't keep it, so this happens on every visit.");
-      parts.ask.hidden = false;
-      return;
-    }
-    if (parts.model.value === next.id) select(next);
+    if (next === info) return stopAsking();
+    const go = next.bytes <= ASK_ABOVE || (await isSaved(next));
+    if (parts.model.value !== next.id) return; // changed again meanwhile
+    if (!go) return ask(next);
+    stopAsking();
+    select(next);
   }
 
   // ---- Loading ----
@@ -111,7 +125,8 @@ export function startApp(root, catalogue, settings) {
   function drawHouse() {
     windows.clear();
     parts.house.textContent = "";
-    const floors = [["Vocabulary", ["embed", "positions", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
+    parts.house.classList.toggle("mg-many", manifest.files.length > 24); // keep the progress bar in view
+    const floors = [["Vocabulary", ["embed", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
     for (const [title, kinds] of floors) {
       const floor = document.createElement("div");
       floor.className = "mg-floor";
@@ -244,7 +259,7 @@ export function startApp(root, catalogue, settings) {
 
   // Models start most replies with a space or a line break. Only running text needs it.
   function shown(text) {
-    return info.mode === "text" ? text : text.trim();
+    return text.trim();
   }
 
   // Keep the newest text in view, unless the reader has scrolled up.
@@ -380,12 +395,12 @@ export function startApp(root, catalogue, settings) {
   parts.pick.hidden = false;
   parts.model.addEventListener("change", chooseModel);
   parts.askYes.addEventListener("click", () => {
-    parts.ask.hidden = true;
+    stopAsking();
     parts.model.focus();
     select(models.find((m) => m.id === parts.model.value));
   });
   parts.askNo.addEventListener("click", () => {
-    parts.ask.hidden = true;
+    stopAsking();
     parts.model.value = info.id;
     parts.model.focus();
   });
