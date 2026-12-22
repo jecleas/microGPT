@@ -2,7 +2,7 @@
 """Quantise a model and split it into files no bigger than MAX_BYTES.
 
     python3 scripts/convert.py stories15m
-    python3 scripts/convert.py smollm2-135m gpt2
+    python3 scripts/convert.py smollm2-135m gpt2 qwen2.5-0.5b
     python3 scripts/convert.py stories15m --dtype f32 --out models/f32   # for tests
 
 Weight matrices become symmetric int8 (one float32 scale per row) or group-32
@@ -73,14 +73,15 @@ MODEL_INFO = {
     "qwen2.5-0.5b": {
         "name": "Qwen2.5 0.5B",
         "format": "hf",
-        "default_dtype": "q4",
+        "default_dtype": "q8",  # int4 agrees with float32 on only 72-80% of top tokens, int8 on 96-97%
         "chat_template": "chatml",
         "pre_tokenizer": "qwen2",
         "normalizer": "nfc",
         "system_prompt": "You are Qwen, created by Alibaba Cloud. You are a helpful assistant.",
         "license": "Apache-2.0",
         "source": f"{HF}/Qwen/Qwen2.5-0.5B-Instruct",
-        "expect": {"dim": 896, "n_layers": 24, "n_heads": 14, "n_kv_heads": 2, "vocab_size": 151936},
+        "expect": {"dim": 896, "n_layers": 24, "n_heads": 14, "n_kv_heads": 2, "hidden_dim": 4864,
+                   "vocab_size": 151936, "rope_theta": 1000000, "tied_embeddings": True},
     },
 }
 
@@ -252,12 +253,17 @@ def read_gpt2(folder):
     return config, t
 
 
-# The pre-tokenisers in tokenizer.json that src/tokenizer-bpe.js implements as gpt2 and gpt2_digits.
+# The pre-tokenisers in tokenizer.json that src/tokenizer-bpe.js implements, with their normalisers.
 _BYTE_LEVEL = {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True}
 PRE_TOKENIZERS = {
-    "gpt2": _BYTE_LEVEL,
-    "gpt2_digits": {"type": "Sequence", "pretokenizers": [
-        {"type": "Digits", "individual_digits": True}, {**_BYTE_LEVEL, "use_regex": True}]},
+    "gpt2": (None, _BYTE_LEVEL),
+    "gpt2_digits": (None, {"type": "Sequence", "pretokenizers": [
+        {"type": "Digits", "individual_digits": True}, {**_BYTE_LEVEL, "use_regex": True}]}),
+    "qwen2": ({"type": "NFC"}, {"type": "Sequence", "pretokenizers": [
+        {"type": "Split", "behavior": "Isolated", "invert": False, "pattern": {"Regex":
+            r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*"
+            r"|\s*[\r\n]+|\s+(?!\S)|\s+"}},
+        {**_BYTE_LEVEL, "trim_offsets": False, "use_regex": False}]}),
 }
 
 
@@ -281,8 +287,7 @@ def convert_bpe_tokenizer(src, out_path, info):
     """Pack a HuggingFace Byte-Level BPE tokenizer.json into a compact binary file."""
     tok = json.loads((src / "tokenizer.json").read_text())
     cfg = json.loads((src / "config.json").read_text())
-    want = PRE_TOKENIZERS.get(info["pre_tokenizer"])
-    if want and (tok["pre_tokenizer"] != want or tok["normalizer"] is not None):
+    if (tok["normalizer"], tok["pre_tokenizer"]) != PRE_TOKENIZERS[info["pre_tokenizer"]]:
         raise SystemExit(f"{src}/tokenizer.json is not a {info['pre_tokenizer']} tokenizer. Stopping.")
     vocab_map = tok["model"]["vocab"]
     added = tok.get("added_tokens", [])

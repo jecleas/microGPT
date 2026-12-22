@@ -132,7 +132,7 @@ def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", ba
 def main():
     default_out = ROOT / "dist" / "confluence.html"
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "gpt2"])
+    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"])
     ap.add_argument("--model-dir", default=DIST_MODELS)
     ap.add_argument("--base-url", default="")
     ap.add_argument("--out", default=None)

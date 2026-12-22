@@ -52,7 +52,7 @@ def rebuild(folder, model):
 class Convert(unittest.TestCase):
     def test_weights_survive(self):
         """float32 files are exact, and int8 is off by at most half a step."""
-        for model in ("stories260k", "stories15m", "smollm2-135m", "gpt2"):
+        for model in ("stories260k", "stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"):
             source = load_source(model)[1]
             _, exact = rebuild(MODELS / "f32", model)
             _, small = rebuild(ROOT / "dist/models", model)
@@ -99,7 +99,7 @@ class Page(unittest.TestCase):
                 build.check(self.html + bad)
 
     def test_page_matches_the_converted_files(self):
-        for entry in build.catalogue(["stories15m", "smollm2-135m", "gpt2"], ROOT / "dist/models"):
+        for entry in build.catalogue(["stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"], ROOT / "dist/models"):
             self.assertIn(entry["manifest"]["sha256"], self.html)
 
 

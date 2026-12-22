@@ -16,6 +16,7 @@ python3 -m http.server 8000 -d dist    # then open http://localhost:8000/
 | TinyStories 15M (default) | Takes turns telling a story | 16 MB | 98.5-99.5% |
 | SmolLM2 135M | Chat | 136 MB | 94-96% |
 | GPT-2 small | Continues any text | 126 MB | 96.5-99% |
+| Qwen2.5 0.5B | Chat. The best answers, and the slowest | 499 MB | 96.5-97% |
 
 The last column compares the int8 weights here with the float32 originals, over 200 tokens.
 
@@ -48,28 +49,27 @@ Needs Python 3.11+ with numpy. After editing `src/`, rebuild the page:
 python3 build.py    # dist/confluence.html and dist/index.html
 ```
 
-To convert the models again from the originals (about 900 MB of downloads):
+To convert the models again from the originals (about 1.9 GB of downloads):
 
 ```sh
 python3 scripts/download.py
-python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2
+python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2 qwen2.5-0.5b
 python3 build.py    # the page holds each manifest's hash, so always rebuild it
 ```
 
 `MAX_BYTES` in `scripts/settings.py` limits every output file to 5,000,000 bytes. The build stops if
 one is over.
 
-`convert.py` can also convert Qwen2.5 0.5B (int4), but it is not in `dist/` and has not been checked
-against the original.
+GitHub Pages allows 1 GB per site, and `dist/` is about 780 MB.
 
 ## Test
 
-Needs Node 22+, gcc, and Playwright with Chromium. The SmolLM2 and GPT-2 references also need torch
+Needs Node 22+, gcc, and Playwright with Chromium. The SmolLM2, GPT-2 and Qwen references also need torch
 and transformers.
 
 ```sh
 python3 scripts/reference.py    # expected results from the original implementations
-python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2 --dtype f32 --out models/f32
+python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2 qwen2.5-0.5b --dtype f32 --out models/f32
 python3 scripts/convert.py stories260k --out models/split --max-bytes 20000
 npm test
 ```

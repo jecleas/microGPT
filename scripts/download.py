@@ -54,14 +54,20 @@ SOURCES = {
                           "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6"),
     },
     "qwen2.5-0.5b": {
-        n: (f"{QWEN}/{n}", None)
-        for n in ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
+        "model.safetensors": (f"{QWEN}/model.safetensors",
+                             "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe"),
+        "config.json": (f"{QWEN}/config.json",
+                       "18e18afcaccafade98daf13a54092927904649e1dd4eba8299ab717d5d94ff45"),
+        "tokenizer.json": (f"{QWEN}/tokenizer.json",
+                          "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"),
+        "tokenizer_config.json": (f"{QWEN}/tokenizer_config.json",
+                                 "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"),
     },
     # Reference implementation, used only by the tests.
     "llama2c": {"run.c": (f"{LLAMA2C}/run.c",
                       "9c4f2d5c6ae01b71726d1cc37530d71e60bff0ec7cc012565f16a43c1ca658bd")},
 }
-DEFAULT = ["stories260k", "stories15m", "smollm2-135m", "gpt2", "llama2c"]
+DEFAULT = ["stories260k", "stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b", "llama2c"]
 
 
 def _ssl_context():

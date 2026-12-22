@@ -20,7 +20,7 @@ window.microgptSettings = {
   fileUrls: {
   },
   defaultModel: "",
-  models: ["stories15m", "smollm2-135m", "gpt2"],
+  models: ["stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"],
   maxContext: 1024
 };
 </script>
@@ -73,6 +73,7 @@ html[data-color-mode="dark"] #microgpt {
 }
 #microgpt .mg-ask { margin-bottom: 1rem; padding: 1rem; background: var(--raised); border-radius: 10px; }
 #microgpt .mg-ask div { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+#microgpt.mg-asking :is(.mg-main, .mg-loading, .mg-alert, [data-mg="restart"]) { display: none; }
 
 #microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
 #microgpt .mg-alert button { margin-top: .75rem; }
@@ -84,6 +85,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-house { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0; }
 #microgpt .mg-floor b { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 500; color: #cfcdf0; }
 #microgpt .mg-window { display: inline-block; position: relative; margin: 0 6px 6px 0; width: 34px; height: 46px; overflow: hidden; background: #11122d; border: 2px solid #6561a3; border-radius: 6px 6px 2px 2px; }
+#microgpt .mg-many .mg-window { margin: 0 3px 3px 0; width: 12px; height: 16px; border-width: 1px; border-radius: 2px 2px 1px 1px; }
 #microgpt .mg-window i { position: absolute; inset: 0; background: #8c7a4a; transform: scaleY(0); transform-origin: bottom; transition: transform .2s; }
 #microgpt .mg-window.mg-lit { border-color: #ffe9a8; box-shadow: 0 0 14px #ffd76699; }
 #microgpt .mg-window.mg-lit i { background: #ffd766; }
@@ -1693,18 +1695,32 @@ function startApp(root, catalogue, settings) {
     return files.every((f) => saved.has(f.sha256));
   }
 
+  // Ask before downloading `next`. Meanwhile the page already looks like that model's,
+  // with the current one hidden but still loaded in case the answer is no.
+  function ask(next) {
+    parts.askText.textContent = `${next.name} is a ${Math.round(next.bytes / 1e6)} MB download. ` +
+      (cache.db ? "Your browser keeps it, so you only need to do this once." : "Your browser can't keep it, so this happens on every visit.");
+    parts.title.textContent = modes[next.mode].title;
+    parts.foot.textContent = modes[next.mode].foot;
+    parts.ask.hidden = false;
+    root.classList.add("mg-asking");
+  }
+
+  function stopAsking() {
+    parts.title.textContent = mode.title;
+    parts.foot.textContent = mode.foot;
+    parts.ask.hidden = true;
+    root.classList.remove("mg-asking");
+  }
+
   async function chooseModel() {
     const next = models.find((m) => m.id === parts.model.value);
-    parts.ask.hidden = true;
-    if (next === info) return;
-    if (next.bytes > ASK_ABOVE && !(await isSaved(next))) {
-      if (parts.model.value !== next.id) return; // changed again meanwhile
-      parts.askText.textContent = `${next.name} is a ${Math.round(next.bytes / 1e6)} MB download. ` +
-        (cache.db ? "Your browser keeps it, so you only need to do this once." : "Your browser can't keep it, so this happens on every visit.");
-      parts.ask.hidden = false;
-      return;
-    }
-    if (parts.model.value === next.id) select(next);
+    if (next === info) return stopAsking();
+    const go = next.bytes <= ASK_ABOVE || (await isSaved(next));
+    if (parts.model.value !== next.id) return; // changed again meanwhile
+    if (!go) return ask(next);
+    stopAsking();
+    select(next);
   }
 
   // ---- Loading ----
@@ -1714,6 +1730,7 @@ function startApp(root, catalogue, settings) {
   function drawHouse() {
     windows.clear();
     parts.house.textContent = "";
+    parts.house.classList.toggle("mg-many", manifest.files.length > 24); // keep the progress bar in view
     const floors = [["Vocabulary", ["embed", "positions", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
     for (const [title, kinds] of floors) {
       const floor = document.createElement("div");
@@ -1983,12 +2000,12 @@ function startApp(root, catalogue, settings) {
   parts.pick.hidden = false;
   parts.model.addEventListener("change", chooseModel);
   parts.askYes.addEventListener("click", () => {
-    parts.ask.hidden = true;
+    stopAsking();
     parts.model.focus();
     select(models.find((m) => m.id === parts.model.value));
   });
   parts.askNo.addEventListener("click", () => {
-    parts.ask.hidden = true;
+    stopAsking();
     parts.model.value = info.id;
     parts.model.focus();
   });
@@ -2051,6 +2068,19 @@ boot([
       "name": "gpt2-manifest.json",
       "size": 33585,
       "sha256": "aad8c30b75b9a0eef548bcb4d6a19480a59396eef39e7386744cc93533685abb"
+    }
+  },
+  {
+    "id": "qwen2.5-0.5b",
+    "name": "Qwen2.5 0.5B",
+    "parameters": 494032768,
+    "mode": "chatml",
+    "system": "You are Qwen, created by Alibaba Cloud. You are a helpful assistant.",
+    "bytes": 499168381,
+    "manifest": {
+      "name": "qwen2.5-0.5b-manifest.json",
+      "size": 66216,
+      "sha256": "a115bf9ff35e06cefa3769f9ab2e16d006b8952a3d396c273a4b861baa8ff2d0"
     }
   }
 ]);

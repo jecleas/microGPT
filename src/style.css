@@ -44,6 +44,7 @@ html[data-color-mode="dark"] #microgpt {
 }
 #microgpt .mg-ask { margin-bottom: 1rem; padding: 1rem; background: var(--raised); border-radius: 10px; }
 #microgpt .mg-ask div { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+#microgpt.mg-asking :is(.mg-main, .mg-loading, .mg-alert, [data-mg="restart"]) { display: none; }
 
 #microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
 #microgpt .mg-alert button { margin-top: .75rem; }
@@ -55,6 +56,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-house { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0; }
 #microgpt .mg-floor b { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 500; color: #cfcdf0; }
 #microgpt .mg-window { display: inline-block; position: relative; margin: 0 6px 6px 0; width: 34px; height: 46px; overflow: hidden; background: #11122d; border: 2px solid #6561a3; border-radius: 6px 6px 2px 2px; }
+#microgpt .mg-many .mg-window { margin: 0 3px 3px 0; width: 12px; height: 16px; border-width: 1px; border-radius: 2px 2px 1px 1px; }
 #microgpt .mg-window i { position: absolute; inset: 0; background: #8c7a4a; transform: scaleY(0); transform-origin: bottom; transition: transform .2s; }
 #microgpt .mg-window.mg-lit { border-color: #ffe9a8; box-shadow: 0 0 14px #ffd76699; }
 #microgpt .mg-window.mg-lit i { background: #ffd766; }
