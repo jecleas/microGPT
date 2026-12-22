@@ -175,6 +175,7 @@ export function startApp(root, catalogue, settings) {
     }
     parts.story.hidden = false;
     scrollAfter(() => {
+      for (const end of parts.story.querySelectorAll(".mg-end")) end.remove(); // it wasn't the end
       if (text) {
         const line = turns.length ? storyLine(text) : storyOpening(text);
         turns.push({ role: "user", text: line });
