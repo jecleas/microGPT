@@ -25,8 +25,7 @@ The last column compares the int8 weights here with the float32 originals, over 
 
 1. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. The
    deployment fails with "Get Pages site failed" until this is done.
-2. Push to `main`, or run the workflow by hand. To deploy from `feature/gem` as well, allow it in
-   **Settings > Environments > github-pages**.
+2. Push to `main`. Other branches don't deploy.
 
 ### Confluence or another host
 
