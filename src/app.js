@@ -56,7 +56,6 @@ export function startApp(root, catalogue, settings) {
     parts.model.value = info.id;
     parts.title.textContent = mode.title;
     parts.restart.textContent = mode.restart;
-    parts.foot.textContent = mode.foot;
     parts.story.setAttribute("aria-label", mode.region);
     parts.story.className = `mg-story mg-${info.mode}`;
     parts.input.maxLength = mode.maxLength;
@@ -97,14 +96,12 @@ export function startApp(root, catalogue, settings) {
     parts.askText.textContent = `${next.name} is a ${Math.round(next.bytes / 1e6)} MB download. ` +
       (cache.db ? "Your browser keeps it, so you only need to do this once." : "Your browser can't keep it, so this happens on every visit.");
     parts.title.textContent = modes[next.mode].title;
-    parts.foot.textContent = modes[next.mode].foot;
     parts.ask.hidden = false;
     root.classList.add("mg-asking");
   }
 
   function stopAsking() {
     parts.title.textContent = mode.title;
-    parts.foot.textContent = mode.foot;
     parts.ask.hidden = true;
     root.classList.remove("mg-asking");
   }
@@ -121,35 +118,36 @@ export function startApp(root, catalogue, settings) {
 
   // ---- Loading ----
 
-  const windows = new Map(); // file name -> {el, fill, bytes}
+  const pieces = new Map(); // file name -> {el, fill, bytes}
 
-  function drawHouse() {
-    windows.clear();
-    parts.house.textContent = "";
-    parts.house.classList.toggle("mg-many", manifest.files.length > 24); // keep the progress bar in view
-    const floors = [["Vocabulary", ["embed", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
-    for (const [title, kinds] of floors) {
-      const floor = document.createElement("div");
-      floor.className = "mg-floor";
-      floor.append(Object.assign(document.createElement("b"), { textContent: title }));
+  function drawPieces() {
+    pieces.clear();
+    parts.pieces.textContent = "";
+    parts.pieces.classList.toggle("mg-many", manifest.files.length > 24); // keep the progress bar in view
+    const groups = [["Vocabulary", ["embed", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
+    for (const [title, kinds] of groups) {
+      const group = document.createElement("div");
+      group.className = "mg-group";
+      const row = document.createElement("div");
       for (const file of manifest.files.filter((f) => kinds.includes(f.kind))) {
         const el = document.createElement("span");
-        el.className = "mg-window";
+        el.className = "mg-piece";
         const fill = document.createElement("i");
         el.append(fill);
-        floor.append(el);
-        windows.set(file.name, { el, fill, bytes: 0 });
+        row.append(el);
+        pieces.set(file.name, { el, fill, bytes: 0 });
       }
-      parts.house.append(floor);
+      group.append(Object.assign(document.createElement("b"), { textContent: title }), row);
+      parts.pieces.append(group);
     }
   }
 
   function showProgress(file, bytes) {
-    const w = windows.get(file.name);
+    const w = pieces.get(file.name);
     w.bytes = bytes;
     w.fill.style.transform = `scaleY(${bytes / file.size})`;
     let sum = 0;
-    for (const { bytes: n } of windows.values()) sum += n;
+    for (const { bytes: n } of pieces.values()) sum += n;
     showTotal(sum);
   }
 
@@ -169,11 +167,11 @@ export function startApp(root, catalogue, settings) {
     const { signal } = (loading = new AbortController());
     const model = info;
     parts.alert.hidden = true;
-    parts.main.hidden = true;
+    parts.main.hidden = parts.info.hidden = true;
     parts.loading.hidden = false;
     parts.loadingTitle.textContent = `Putting ${model.name} together, one piece at a time`;
     if (!manifest) {
-      parts.house.textContent = "";
+      parts.pieces.textContent = "";
       showTotal(0);
     }
     try {
@@ -183,7 +181,7 @@ export function startApp(root, catalogue, settings) {
         const buffer = await loadPiece(model.manifest, options);
         if (signal.aborted) return;
         manifest = JSON.parse(new TextDecoder().decode(buffer));
-        drawHouse();
+        drawPieces();
       }
       if (!engine) {
         const started = await startEngine(engineModule, onMessage);
@@ -211,11 +209,11 @@ export function startApp(root, catalogue, settings) {
     if (!root.isConnected) return unload(); // the wiki moved on without a full reload
     if (message.type === "placed") {
       placed.add(message.file);
-      windows.get(message.file).el.classList.add("mg-lit");
+      pieces.get(message.file).el.classList.add("mg-lit");
     } else if (message.type === "ready") {
       context = message.context;
       parts.loading.hidden = true;
-      parts.main.hidden = false;
+      parts.main.hidden = parts.info.hidden = false;
       parts.backend.textContent = message.gpu ? "GPU" : engine.threaded ? "CPU (background)" : "CPU (this page)";
       showContext(0);
       refresh();
@@ -388,6 +386,10 @@ export function startApp(root, catalogue, settings) {
   });
   parts.restart.addEventListener("click", restart);
   parts.retry.addEventListener("click", load);
+  parts.privacyOpen.addEventListener("click", () => parts.privacy.showModal());
+  parts.privacy.addEventListener("click", (event) => { // a click outside the text lands on the dialog itself
+    if (event.target === parts.privacy) parts.privacy.close();
+  });
   parts.clearCache.addEventListener("click", async () => {
     await cache.clear();
     parts.clearCache.textContent = "Saved files deleted";
@@ -421,7 +423,7 @@ function setUpStandalonePage(root) {
   document.head.append(Object.assign(document.createElement("meta"), {
     name: "viewport", content: "width=device-width, initial-scale=1",
   }));
-  if (!document.title) document.title = "Tiny language models";
+  if (!document.title) document.title = "microGPT by Jeremy Wong";
 }
 
 export function boot(catalogue) {

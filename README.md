@@ -91,6 +91,8 @@ npm test
 | `src/story.js`, `src/chat.js` | Prompts, turn endings and trimming for each kind of model |
 | `src/host.js` | Runs a model in a worker, or on the main thread |
 | `src/loader.js`, `src/cache.js` | Download, check, retry and save model files |
-| `src/app.js`, `src/modes.js`, `src/page.html`, `src/style.css` | The page |
+| `src/app.js`, `src/modes.js`, `src/page.html`, `src/style.css` | The page, with the privacy policy text in `page.html` |
+| `src/icon.svg`, `src/apple-touch-icon.png` | The icon: a µ, for "micro", drawn as a speech bubble |
+| `src/font.woff2` | [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), under the licence in `licences/` |
 | `build.py` | Inlines everything into one HTML fragment |
 | `scripts/` | Download, convert, and make test references |

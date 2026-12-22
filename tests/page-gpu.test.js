@@ -55,9 +55,9 @@ test("the page on a GPU", async (t) => {
     const small = [];
     let big;
     for (let i = 0; i < 5; i++) {
-      await choose(BIG, "Tiny chat");
+      await choose(BIG, "Chat");
       if (i === 4) big = await memory();
-      await choose(SMALL, "Story buddy");
+      await choose(SMALL, "Story");
       small.push(await memory());
     }
     t.diagnostic(`GPU process, MB with ${SMALL} after each round trip: ${small.map(Math.round).join(", ")}; with ${BIG}: ${Math.round(big)}`);
