@@ -87,12 +87,12 @@ PAGES_TEMPLATE = """<!doctype html>
 <title>microGPT by Jeremy Wong</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#ff6a48">
+<meta name="theme-color" content="#0a2f5c">
 <style>
 body {{ margin: 0; background: #ffffff; }}
 #microgpt {{ display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }}
 #microgpt footer {{ margin-top: auto; }}
-@media (prefers-color-scheme: dark) {{ body {{ background: #1a1817; }} }}
+@media (prefers-color-scheme: dark) {{ body {{ background: #0a1524; }} }}
 </style>
 </head>
 <body>
@@ -136,11 +136,11 @@ def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", ba
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(PAGES_TEMPLATE.format(fragment=fragment))
-    # The tab icon: the mark on a coral square.
+    # The tab icon: the mark on a navy square.
     mark = re.search(r"<path.*?/>", (SRC / "icon.svg").read_text())[0]
     (out.parent / "icon.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#ff6a48"/>'
-        f'<g fill="#1b1716" transform="translate(6.4 4.8) scale(.8)">{mark}</g></svg>')
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#0a2f5c"/>'
+        f'<g fill="#ffffff" transform="translate(6.4 4.8) scale(.8)">{mark}</g></svg>')
     shutil.copyfile(SRC / "apple-touch-icon.png", out.parent / "apple-touch-icon.png")
     return out
 
