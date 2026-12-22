@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { Weights } from "../src/weights.js";
 import { LlamaCPU } from "../src/llama.js";
+import { Gpt2CPU } from "../src/gpt2.js";
 
 const root = new URL("../", import.meta.url);
 
@@ -16,7 +17,7 @@ export function loadModel(dir, id) {
   const manifest = readJSON(`${dir}/${id}-manifest.json`);
   const weights = new Weights(manifest);
   for (const file of [...weights.missing]) weights.place(file, read(`${dir}/${file}`));
-  return { manifest, model: new LlamaCPU(manifest.config, weights.tensors) };
+  return { manifest, model: new { llama: LlamaCPU, gpt2: Gpt2CPU }[manifest.architecture](manifest.config, weights.tensors, 1024) };
 }
 
 export function loadReference(id, name, vocab) {

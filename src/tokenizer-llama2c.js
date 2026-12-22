@@ -59,15 +59,4 @@ export class Llama2cTokenizer {
     if (raw) return Uint8Array.of(parseInt(raw[1], 16));
     return Uint8Array.from(piece, (c) => c.charCodeAt(0));
   }
-
-  // Returns a function that turns tokens into text one at a time, holding back
-  // incomplete multi-byte characters.
-  streamDecoder(previous = -1) {
-    const decoder = new TextDecoder();
-    return (token) => {
-      const text = decoder.decode(this.tokenBytes(token, previous), { stream: true });
-      previous = token;
-      return text;
-    };
-  }
 }

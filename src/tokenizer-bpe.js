@@ -1,10 +1,14 @@
-// Byte-level BPE tokenizer for HuggingFace models (SmolLM2, Qwen2.5).
+// Byte-level BPE tokenizer for HuggingFace models (SmolLM2, GPT-2, Qwen2.5).
 // Reads the compact MBPE binary file built by scripts/convert.py.
 
 const BPE_STRIDE = 262144;
-const BPE_DIGITS_RE = /\p{Nd}|[^\p{Nd}]+/gu;
-const BPE_GPT2_RE = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
-const BPE_QWEN2_RE = /(?:'(?:[sStTmMdD]|[rR][eE]|[vV][eE]|[lL][lL])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)/gu;
+
+// The originals' \s means Unicode white space, which differs slightly from JavaScript's.
+const pattern = (source) => new RegExp(source.replaceAll("[^\\s", "[^\\p{White_Space}")
+  .replaceAll("\\s", "\\p{White_Space}").replaceAll("\\S", "\\P{White_Space}"), "gu");
+const BPE_DIGITS_RE = /\p{N}|\P{N}+/gu;
+const BPE_GPT2_RE = pattern(String.raw`'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`);
+const BPE_QWEN2_RE = pattern(String.raw`(?:'(?:[sStTmMdD]|[rR][eE]|[vV][eE]|[lL][lL])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)`);
 
 export class BpeTokenizer {
   constructor(buffer, meta = {}) {
@@ -71,7 +75,7 @@ export class BpeTokenizer {
       }
       return out;
     }
-    return text.match(BPE_QWEN2_RE) || [];
+    return text.match(this.preTokenizer === "gpt2" ? BPE_GPT2_RE : BPE_QWEN2_RE) || [];
   }
 
   encodeChunk(chunk) {
@@ -149,8 +153,7 @@ export class BpeTokenizer {
     return out;
   }
 
-  streamDecoder() {
-    const decoder = new TextDecoder();
-    return (token) => decoder.decode(this.vocab[token] || new Uint8Array(0), { stream: true });
+  tokenBytes(token) {
+    return this.vocab[token] || new Uint8Array(0);
   }
 }

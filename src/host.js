@@ -3,13 +3,17 @@
 import { Sampler } from "./sampler.js";
 import { LlamaCPU } from "./llama.js";
 import { Weights } from "./weights.js";
+import { Gpt2CPU } from "./gpt2.js";
 import { Llama2cTokenizer } from "./tokenizer-llama2c.js";
 import { BpeTokenizer } from "./tokenizer-bpe.js";
+import { streamDecoder } from "./text-stream.js";
 import { storyFormat } from "./story.js";
 import { chatFormat } from "./chat.js";
+import { textFormat } from "./free-text.js";
 
 const PENALTY_WINDOW = 64;
-const MAX_RUNTIME_CONTEXT = 2048;
+const MODELS = { llama: LlamaCPU, gpt2: Gpt2CPU };
+const FORMATS = { story: storyFormat, chatml: chatFormat, text: textFormat };
 
 // Let other events (such as Stop) run. Unlike setTimeout, this is not slowed down.
 function pause() {
@@ -21,25 +25,38 @@ function pause() {
 }
 
 export function createHost(send) {
-  let manifest, weights, tokenizer, model, format;
+  let manifest, weights, tokenizer, model, format, maxContext;
   let cached = []; // tokens currently in the key/value cache
   let run = 0; // increases to cancel the generation in progress
 
   function finishLoading() {
     if (!tokenizer || weights.missing.size) return;
-    model = new LlamaCPU(manifest.config, weights.tensors, Math.min(manifest.config.context, MAX_RUNTIME_CONTEXT));
+    model = new MODELS[manifest.architecture](manifest.config, weights.tensors, maxContext);
     weights = null;
-    send({
-      type: "ready",
-      context: model.context,
-      chatTemplate: manifest.chat_template,
-      systemPrompt: (manifest.tokenizer && manifest.tokenizer.system_prompt) || "",
-    });
+    send({ type: "ready", context: model.context });
+    if (format.opening) readAhead(format.opening(tokenizer));
+  }
+
+  function feed(token, wantLogits) {
+    const logits = model.forward(token, cached.length, wantLogits);
+    cached.push(token);
+    return logits;
+  }
+
+  // Read the start of every prompt while the user is still typing.
+  async function readAhead(tokens) {
+    const mine = ++run;
+    for (const token of tokens) {
+      if (run !== mine) return;
+      feed(token, false);
+      await pause();
+    }
   }
 
   async function generate({ turns, options }) {
     const mine = ++run;
-    const prompt = format.buildPrompt(tokenizer, turns, model.context, options && options.systemPrompt);
+    const prompt = format.buildPrompt(tokenizer, turns, model.context, options.systemPrompt);
+    if (prompt.tooLong) return send({ type: "toolong" });
     const all = prompt.tokens;
     const promptLength = all.length;
     const generated = [];
@@ -48,7 +65,7 @@ export function createHost(send) {
     const rate = () => (generated.length > 1 ? (generated.length - 1) / ((performance.now() - started) / 1000) : 0);
     const finish = (reason) => send({
       type: "done", reason, tokens: generated, text, rate: rate(),
-      used: cached.length, dropped: prompt.dropped,
+      used: cached.length, forgot: Boolean(prompt.forgot), droppedTurns: prompt.droppedTurns || 0,
     });
 
     // Reuse the part of the cache that matches; the last token always runs again,
@@ -57,25 +74,20 @@ export function createHost(send) {
     while (shared < promptLength - 1 && cached[shared] === all[shared]) shared++;
     cached.length = shared;
     let logits;
-    const feed = (token, wantLogits) => {
-      logits = model.forward(token, cached.length, wantLogits);
-      cached.push(token);
-    };
-    const toPrefill = promptLength - shared;
-    const reportPrefill = manifest.config.dim >= 512 && toPrefill > 4;
     for (let i = shared; i < promptLength; i++) {
       if (run !== mine) return finish("stopped");
-      feed(all[i], i === promptLength - 1);
-      if (reportPrefill) send({ type: "prefill", done: i - shared + 1, total: toPrefill });
+      logits = feed(all[i], i === promptLength - 1);
+      send({ type: "reading", share: (i + 1 - shared) / (promptLength - shared) });
       await pause();
     }
 
     const sampler = new Sampler(options);
-    const decode = tokenizer.streamDecoder(all[promptLength - 1]);
+    const decode = streamDecoder(tokenizer, all[promptLength - 1]);
+    const penaltyStart = format.penalisePrompt ? 0 : promptLength;
     for (;;) {
       if (run !== mine) return finish("stopped");
       if (generated.length >= format.maxNew || cached.length >= model.context) return finish("length");
-      const next = sampler.sample(logits, all.slice(-PENALTY_WINDOW));
+      const next = sampler.sample(logits, all.slice(Math.max(penaltyStart, all.length - PENALTY_WINDOW)));
       if (prompt.stopIds.includes(next)) return finish("end");
       const piece = decode(next);
       if (format.shouldStop(text, piece, generated.length)) return finish("turn");
@@ -83,8 +95,8 @@ export function createHost(send) {
       generated.push(next);
       all.push(next);
       text += piece;
-      send({ type: "token", text: piece, rate: rate(), used: cached.length + 1 });
-      feed(next, true);
+      send({ type: "token", token: next, text: piece, rate: rate(), used: cached.length + 1 });
+      logits = feed(next, true);
       await pause();
     }
   }
@@ -92,22 +104,18 @@ export function createHost(send) {
   const handlers = {
     load(message) {
       manifest = message.manifest;
-      if (manifest.format !== 1 || manifest.architecture !== "llama" ||
-          (manifest.chat_template !== "story" && manifest.chat_template !== "chatml")) {
+      if (manifest.format !== 1 || !MODELS[manifest.architecture] || !FORMATS[manifest.chat_template]) {
         throw new Error("This page is too old for these model files.");
       }
       weights = new Weights(manifest);
-      const base = manifest.chat_template === "chatml" ? chatFormat : storyFormat;
-      format = { ...base, ids: manifest.tokenizer };
+      maxContext = message.maxContext;
+      format = { ...FORMATS[manifest.chat_template], ids: manifest.tokenizer };
     },
     file({ file, buffer }) {
-      if (file === manifest.tokenizer.file) {
-        tokenizer = manifest.tokenizer.type === "bpe"
-          ? new BpeTokenizer(buffer, manifest.tokenizer)
-          : new Llama2cTokenizer(buffer, manifest.config.vocab_size);
-      } else {
-        weights.place(file, buffer);
-      }
+      const { type, file: tokenizerFile } = manifest.tokenizer;
+      if (file !== tokenizerFile) weights.place(file, buffer);
+      else if (type === "bpe") tokenizer = new BpeTokenizer(buffer, manifest.tokenizer);
+      else tokenizer = new Llama2cTokenizer(buffer, manifest.config.vocab_size);
       send({ type: "placed", file });
       finishLoading();
     },

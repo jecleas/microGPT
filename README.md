@@ -3,68 +3,90 @@
 Tiny language models that run entirely in the browser, delivered as one HTML file
 plus model files of at most 5,000,000 bytes each. No server and no runtime libraries.
 
-**Models:** includes a model switcher supporting local chat with **SmolLM2 135M** and **Qwen2.5 0.5B** (group-32 int4), plus local storytelling with **TinyStories 15M** (int8) on the CPU.
+## Use it
 
-## Build
-
-Needs Python 3.11+ with numpy. The tests also need Node 22+ and gcc.
+The page and its models are ready in `dist/`. Nothing needs downloading or building first:
 
 ```sh
-python3 scripts/download.py smollm2-135m qwen2.5-0.5b   # chat models into models/
-python3 scripts/download.py                             # stories models into models/
-python3 scripts/convert.py smollm2-135m qwen2.5-0.5b stories15m stories260k
-python3 build.py                                        # the page, dist/confluence.html
+python3 -m http.server 8000 -d dist    # then open http://localhost:8000/
 ```
 
-The size limit is `MAX_BYTES` in `scripts/settings.py`. The build stops if any file is over it.
-Raw model sources in `models/` are gitignored; converted <= 5 MB chunks live in `dist/models/`.
+| Model | What it does | Size | Same top token as the original |
+| --- | --- | --- | --- |
+| TinyStories 15M (default) | Takes turns telling a story | 16 MB | 98.5-99.5% |
+| SmolLM2 135M | Chat | 136 MB | 94-96% |
+| GPT-2 small | Continues any text | 126 MB | 96.5-99% |
 
-The page holds the hash of each manifest, so rebuild it whenever you convert a model again.
+The last column compares the int8 weights here with the float32 originals, over 200 tokens.
 
 ## Publish
 
 ### GitHub Pages
 
-1. In your GitHub repo go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-2. Push to `main` (or allow `feature/gem` in **Settings → Environments → github-pages**). The workflow in `.github/workflows/pages.yml` deploys `dist/` directly (`dist/index.html` loads models from `models/`).
-3. To preview locally: `python3 -m http.server 8000 -d dist` and open `http://localhost:8000/`.
+1. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. The
+   deployment fails with "Get Pages site failed" until this is done.
+2. Push to `main`, or run the workflow by hand. To deploy from `feature/gem` as well, allow it in
+   **Settings > Environments > github-pages**.
 
-### Confluence / static host
+### Confluence or another host
 
-1. Upload the `dist/models/<model>-*` files for every model included in the build. Keep the names unchanged.
+1. Upload the `dist/models/<model>-*` files for each model you want. Keep the names unchanged.
 2. Open `dist/confluence.html` and edit the settings at the top:
    - `baseUrl` if all the files share one address, such as `/download/attachments/<page id>/`
    - `fileUrls` if each file has its own address. Include each manifest.
-   - `defaultModel` (optional) to choose which model loads first.
+   - `models` to list only the models you uploaded
+   - `defaultModel` to choose which one loads first
 3. Paste the whole file into the HTML macro, or host it as it is.
 
 If the files are on a different site from the page, that site must allow the page to read them (CORS).
 The Confluence login is only sent to files on the same site as the page.
 
-## Test
+## Change it
+
+Needs Python 3.11+ with numpy. After editing `src/`, rebuild the page:
 
 ```sh
-python3 scripts/reference.py    # reference tokens and logits from the original run.c
-python3 scripts/convert.py stories260k stories15m --dtype f32 --out models/f32
+python3 build.py    # dist/confluence.html and dist/index.html
+```
+
+To convert the models again from the originals (about 900 MB of downloads):
+
+```sh
+python3 scripts/download.py
+python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2
+python3 build.py    # the page holds each manifest's hash, so always rebuild it
+```
+
+`MAX_BYTES` in `scripts/settings.py` limits every output file to 5,000,000 bytes. The build stops if
+one is over.
+
+`convert.py` can also convert Qwen2.5 0.5B (int4), but it is not in `dist/` and has not been checked
+against the original.
+
+## Test
+
+Needs Node 22+, gcc, and Playwright with Chromium. The SmolLM2 and GPT-2 references also need torch
+and transformers.
+
+```sh
+python3 scripts/reference.py    # expected results from the original implementations
+python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2 --dtype f32 --out models/f32
 python3 scripts/convert.py stories260k --out models/split --max-bytes 20000
-npm test                        # browser tests need Playwright with Chromium
+npm test
 ```
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `scripts/download.py` | Fetch sources, checking pinned SHA-256 hashes |
-| `scripts/convert.py` | Quantise (int8 / group-32 int4), pack BPE tokenizers, split <= 5 MB, and write manifests |
-| `scripts/reference.py` | Run llama2.c to get expected results for the tests |
-| `src/llama.js` | CPU engine (Llama & Qwen2: pairs/half RoPE, Q/K/V biases, q4/q8/f32) |
+| `src/math.js` | Matrix, lookup and attention code shared by both engines |
+| `src/llama.js`, `src/gpt2.js` | CPU engines: Llama style (also Qwen2), and GPT-2 |
 | `src/weights.js` | Copies each file into its final buffers |
-| `src/tokenizer-llama2c.js` | SentencePiece tokenizer for the stories models |
-| `src/tokenizer-bpe.js` | Byte-level BPE tokenizer for SmolLM2 and Qwen2.5 |
+| `src/tokenizer-llama2c.js`, `src/tokenizer-bpe.js` | Tokenizers |
 | `src/sampler.js` | Temperature, top-p, repetition penalty, seed |
-| `src/story.js` | Story openings, turn endings, and trimming |
-| `src/chat.js` | ChatML multi-turn prompt builder and context trimming |
-| `src/host.js` | Runs the model in a worker, or on the main thread |
+| `src/story.js`, `src/chat.js`, `src/free-text.js` | Prompts, turn endings and trimming for each kind of model |
+| `src/host.js` | Runs a model in a worker, or on the main thread |
 | `src/loader.js`, `src/cache.js` | Download, check, retry and save model files |
-| `src/app.js`, `src/page.html`, `src/style.css` | Chat/story page and model switcher |
+| `src/app.js`, `src/modes.js`, `src/page.html`, `src/style.css` | The page |
 | `build.py` | Inlines everything into one HTML fragment |
+| `scripts/` | Download, convert, and make test references |

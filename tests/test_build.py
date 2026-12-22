@@ -9,7 +9,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 import build  # noqa: E402
-from convert import read_llama2c  # noqa: E402
+from convert import load_source  # noqa: E402
 from settings import MAX_BYTES, MODELS  # noqa: E402
 
 
@@ -50,31 +50,32 @@ def rebuild(folder, model):
 
 
 class Convert(unittest.TestCase):
-    def test_float32_is_lossless(self):
-        for model in ("stories260k", "stories15m"):
-            _, source = read_llama2c(MODELS / model / "model.bin")
-            _, got = rebuild(MODELS / "f32", model)
-            self.assertEqual(set(source), set(got))
+    def test_weights_survive(self):
+        """float32 files are exact, and int8 is off by at most half a step."""
+        for model in ("stories260k", "stories15m", "smollm2-135m", "gpt2"):
+            source = load_source(model)[1]
+            _, exact = rebuild(MODELS / "f32", model)
+            _, small = rebuild(ROOT / "dist/models", model)
+            columns = small.pop("embed_columns", (1, None))[0]
+            self.assertEqual(set(source), set(exact))
+            self.assertEqual(set(source), set(small))
             for name, w in source.items():
-                self.assertTrue(np.array_equal(w, got[name][0]), name)
-
-    def test_int8_error_is_at_most_half_a_step(self):
-        for model in ("stories260k", "stories15m"):
-            _, source = read_llama2c(MODELS / model / "model.bin")
-            _, got = rebuild(ROOT / "dist/models", model)
-            for name, w in source.items():
-                value, scale = got[name]
+                self.assertTrue(np.array_equal(w, exact[name][0]), name)
+                value, scale = small[name]
                 if scale is None:
                     self.assertTrue(np.array_equal(w, value), name)
-                else:
-                    self.assertLessEqual((np.abs(w - value) / scale[:, None]).max(), 0.5001, name)
+                    continue
+                if name == "embed":
+                    w = w / columns
+                self.assertLessEqual((np.abs(w - value) / scale[:, None]).max(), 0.5001, name)
 
-    def test_stories15m_file_counts(self):
-        m, _ = rebuild(ROOT / "dist/models", "stories15m")
-        kinds = [f["kind"] for f in m["files"]]
-        self.assertEqual((kinds.count("embed"), kinds.count("layer")), (2, 6))
-        norm = next(t for t in m["tensors"] if t["name"] == "norm")
-        self.assertEqual(norm["parts"][0]["file"], "stories15m-layer-5.bin")
+    def test_file_counts(self):
+        for model, want in {"stories15m": (2, 6), "smollm2-135m": (6, 30)}.items():
+            m, _ = rebuild(ROOT / "dist/models", model)
+            kinds = [f["kind"] for f in m["files"]]
+            self.assertEqual((kinds.count("embed"), kinds.count("layer")), want)
+            norm = next(t for t in m["tensors"] if t["name"] == "norm")
+            self.assertEqual(norm["parts"][0]["file"], f"{model}-layer-{want[1] - 1}.bin")
 
     def test_every_file_is_within_the_limit_and_matches_its_hash(self):
         self.assertEqual(MAX_BYTES, 5_000_000)
@@ -98,9 +99,7 @@ class Page(unittest.TestCase):
                 build.check(self.html + bad)
 
     def test_page_matches_the_converted_files(self):
-        models = [m for m in ("smollm2-135m", "qwen2.5-0.5b", "stories15m")
-                  if (ROOT / "dist/models" / f"{m}-manifest.json").exists()]
-        for entry in build.catalogue(models, ROOT / "dist/models"):
+        for entry in build.catalogue(["stories15m", "smollm2-135m", "gpt2"], ROOT / "dist/models"):
             self.assertIn(entry["manifest"]["sha256"], self.html)
 
 

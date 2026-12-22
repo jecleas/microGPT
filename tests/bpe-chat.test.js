@@ -5,6 +5,7 @@ import { BpeTokenizer } from "../src/tokenizer-bpe.js";
 import { chatFormat } from "../src/chat.js";
 import { Weights } from "../src/weights.js";
 import { LlamaCPU } from "../src/llama.js";
+import { streamDecoder } from "../src/text-stream.js";
 import { read, readJSON } from "./helpers.js";
 
 // Helper to pack a synthetic float32 array to group-32 q4 + f16 scales matching scripts/convert.py.
@@ -182,7 +183,7 @@ test("BPE tokenizers and ChatML prompt builder work on converted models", (t) =>
       assert.ok(ids.length > 0);
       // User text must never emit the special <|im_start|> token when allowSpecial=false.
       assert.ok(!ids.includes(manifest.tokenizer.im_start), `${id} leaked im_start on ${s}`);
-      const push = tok.streamDecoder();
+      const push = streamDecoder(tok);
       const decoded = ids.map(push).join("");
       const expected = manifest.tokenizer.normalizer === "nfc" ? s.normalize("NFC") : s;
       assert.equal(decoded, expected, `${id} roundtrip failed on ${JSON.stringify(s)}`);
@@ -201,7 +202,7 @@ test("BPE tokenizers and ChatML prompt builder work on converted models", (t) =>
       { role: "user", text: "How are you?" },
     ], 512);
     assert.equal(prompt.tokens[0], manifest.tokenizer.im_start);
-    assert.equal(prompt.dropped, 0);
+    assert.equal(prompt.droppedTurns, 0);
     assert.ok(prompt.stopIds.includes(manifest.tokenizer.im_end));
 
     // Long conversation trims oldest turns while keeping ChatML framing valid.
@@ -209,9 +210,9 @@ test("BPE tokenizers and ChatML prompt builder work on converted models", (t) =>
       role: i % 2 === 0 ? "user" : "model",
       text: `Message number ${i} with enough words to fill up the context window quickly.`,
     }));
-    const trimmed = fmt.buildPrompt(tok, longTurns, 160);
-    assert.ok(trimmed.dropped > 0);
-    assert.ok(trimmed.tokens.length < 160);
+    const trimmed = fmt.buildPrompt(tok, longTurns, 512);
+    assert.ok(trimmed.droppedTurns > 0);
+    assert.ok(trimmed.tokens.length <= 512 - fmt.maxNew);
     assert.equal(trimmed.tokens[0], manifest.tokenizer.im_start);
   }
   if (!tested.length) t.skip("No BPE models converted yet");

@@ -2,7 +2,7 @@
 """Quantise a model and split it into files no bigger than MAX_BYTES.
 
     python3 scripts/convert.py stories15m
-    python3 scripts/convert.py smollm2-135m qwen2.5-0.5b
+    python3 scripts/convert.py smollm2-135m gpt2
     python3 scripts/convert.py stories15m --dtype f32 --out models/f32   # for tests
 
 Weight matrices become symmetric int8 (one float32 scale per row) or group-32
@@ -49,14 +49,26 @@ MODEL_INFO = {
     "smollm2-135m": {
         "name": "SmolLM2 135M",
         "format": "hf",
-        "default_dtype": "q4",
+        "default_dtype": "q8",  # int4 agrees with float32 on only 67-71% of top tokens, int8 on 94-96%
         "chat_template": "chatml",
         "pre_tokenizer": "gpt2_digits",
         "normalizer": None,
-        "system_prompt": "You are a helpful AI assistant named SmolLM, trained by Hugging Face.",
+        "system_prompt": "You are a helpful AI assistant named SmolLM, trained by Hugging Face",
         "license": "Apache-2.0",
         "source": f"{HF}/HuggingFaceTB/SmolLM2-135M-Instruct",
-        "expect": {"dim": 576, "n_layers": 30, "n_heads": 9, "n_kv_heads": 3, "vocab_size": 49152},
+        "expect": {"dim": 576, "n_layers": 30, "n_heads": 9, "n_kv_heads": 3, "hidden_dim": 1536,
+                   "vocab_size": 49152, "rope_theta": 100000, "tied_embeddings": True},
+    },
+    "gpt2": {
+        "name": "GPT-2 small",
+        "format": "gpt2",
+        "default_dtype": "q8",
+        "chat_template": "text",
+        "pre_tokenizer": "gpt2",
+        "normalizer": None,
+        "license": "MIT",
+        "source": f"{HF}/openai-community/gpt2",
+        "expect": {"dim": 768, "n_layers": 12, "n_heads": 12, "context": 1024, "vocab_size": 50257},
     },
     "qwen2.5-0.5b": {
         "name": "Qwen2.5 0.5B",
@@ -137,19 +149,27 @@ def _decode_safetensor(buf, info):
     return arr.reshape(shape)
 
 
-def read_hf(src):
-    """Return (config, tensors) from a HuggingFace safetensors directory."""
-    cfg = json.loads((src / "config.json").read_text())
-    path = src / "model.safetensors"
+def open_safetensors(path):
+    """Return (tensor names, function that reads one tensor as float32)."""
     data = np.memmap(path, dtype=np.uint8, mode="r")
     header_len = struct.unpack("<Q", data[:8].tobytes())[0]
     header = json.loads(data[8:8 + header_len].tobytes().decode("utf-8"))
+    header.pop("__metadata__", None)
     body = data[8 + header_len:]
 
     def get(key):
         if key not in header:
             raise SystemExit(f"{path}: missing tensor {key}")
         return _decode_safetensor(body, header[key])
+
+    return set(header), get
+
+
+def read_hf(src):
+    """Return (config, tensors) from a HuggingFace safetensors directory."""
+    cfg = json.loads((src / "config.json").read_text())
+    path = src / "model.safetensors"
+    header, get = open_safetensors(path)
 
     n_layers = int(cfg["num_hidden_layers"])
     tied = bool(cfg.get("tie_word_embeddings", False))
@@ -197,6 +217,50 @@ def read_hf(src):
     return config, t
 
 
+def read_gpt2(folder):
+    c = json.loads((folder / "config.json").read_text())
+    if (c["model_type"], c["activation_function"]) != ("gpt2", "gelu_new"):
+        raise SystemExit("config.json does not describe a GPT-2 model with gelu_new. Stopping.")
+    names, get = open_safetensors(folder / "model.safetensors")
+    src = {name: get(name) for name in names}
+    t = {"embed": src.pop("wte.weight"), "positions": src.pop("wpe.weight")}
+    for i in range(c["n_layer"]):
+        src.pop(f"h.{i}.attn.bias")  # the causal mask, not a weight
+        layer = {}
+        for ours, theirs in {"norm1": "ln_1", "norm2": "ln_2"}.items():
+            layer[ours] = src.pop(f"h.{i}.{theirs}.weight")
+            layer[ours + "_bias"] = src.pop(f"h.{i}.{theirs}.bias")
+        # Conv1D weights are stored as (inputs, outputs), so transpose them. Queries,
+        # keys and values share one matrix.
+        qkv = src.pop(f"h.{i}.attn.c_attn.weight").T
+        bias = src.pop(f"h.{i}.attn.c_attn.bias")
+        for j, name in enumerate(("wq", "wk", "wv")):
+            part = slice(j * c["n_embd"], (j + 1) * c["n_embd"])
+            layer[name], layer[name + "_bias"] = qkv[part], bias[part]
+        for ours, theirs in {"wo": "attn.c_proj", "w_in": "mlp.c_fc", "w_out": "mlp.c_proj"}.items():
+            layer[ours] = src.pop(f"h.{i}.{theirs}.weight").T
+            layer[ours + "_bias"] = src.pop(f"h.{i}.{theirs}.bias")
+        t |= {f"layers.{i}.{k}": v for k, v in layer.items()}
+    t["norm"], t["norm_bias"] = src.pop("ln_f.weight"), src.pop("ln_f.bias")
+    if src:
+        raise SystemExit(f"Unused tensors: {', '.join(src)}")
+    config = {
+        "dim": c["n_embd"], "hidden_dim": 4 * c["n_embd"], "n_layers": c["n_layer"],
+        "n_heads": c["n_head"], "vocab_size": c["vocab_size"], "context": c["n_positions"],
+        "norm_eps": c["layer_norm_epsilon"],
+    }
+    return config, t
+
+
+# The pre-tokenisers in tokenizer.json that src/tokenizer-bpe.js implements as gpt2 and gpt2_digits.
+_BYTE_LEVEL = {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True}
+PRE_TOKENIZERS = {
+    "gpt2": _BYTE_LEVEL,
+    "gpt2_digits": {"type": "Sequence", "pretokenizers": [
+        {"type": "Digits", "individual_digits": True}, {**_BYTE_LEVEL, "use_regex": True}]},
+}
+
+
 def _gpt2_unicode_to_bytes():
     bs = (
         list(range(ord("!"), ord("~") + 1))
@@ -217,6 +281,9 @@ def convert_bpe_tokenizer(src, out_path, info):
     """Pack a HuggingFace Byte-Level BPE tokenizer.json into a compact binary file."""
     tok = json.loads((src / "tokenizer.json").read_text())
     cfg = json.loads((src / "config.json").read_text())
+    want = PRE_TOKENIZERS.get(info["pre_tokenizer"])
+    if want and (tok["pre_tokenizer"] != want or tok["normalizer"] is not None):
+        raise SystemExit(f"{src}/tokenizer.json is not a {info['pre_tokenizer']} tokenizer. Stopping.")
     vocab_map = tok["model"]["vocab"]
     added = tok.get("added_tokens", [])
     u2b = _gpt2_unicode_to_bytes()
@@ -266,6 +333,11 @@ def convert_bpe_tokenizer(src, out_path, info):
 
     out_path.write_bytes(buf)
 
+    meta = {"type": "bpe", "file": out_path.name,
+            "normalizer": info["normalizer"], "pre_tokenizer": info["pre_tokenizer"]}
+    if info["chat_template"] != "chatml":
+        return {**meta, "eos": cfg["eos_token_id"]}, bytes(buf)
+
     im_start = special_by_str["<|im_start|>"]
     im_end = special_by_str["<|im_end|>"]
     eos = cfg.get("eos_token_id", im_end)
@@ -277,15 +349,12 @@ def convert_bpe_tokenizer(src, out_path, info):
             stop_ids.append(sid)
 
     return {
-        "type": "bpe",
-        "file": out_path.name,
+        **meta,
         "bos": cfg.get("bos_token_id"),
         "eos": im_end,
         "im_start": im_start,
         "im_end": im_end,
         "stop_ids": stop_ids,
-        "normalizer": info["normalizer"],
-        "pre_tokenizer": info["pre_tokenizer"],
         "system_prompt": info["system_prompt"],
     }, bytes(buf)
 
@@ -409,29 +478,47 @@ class Writer:
             self.write(f"layer-{layer}{part}", "layer", layer, items)
 
 
+def load_source(model):
+    """Return (config, tensors) for a downloaded model."""
+    info, src = MODEL_INFO[model], MODELS / model
+    if info["format"] == "llama2c":
+        config, tensors = read_llama2c(src / "model.bin")
+    elif info["format"] == "gpt2":
+        config, tensors = read_gpt2(src)
+    else:
+        config, tensors = read_hf(src)
+    return config, tensors
+
+
 def convert(model, dtype=None, out=DIST_MODELS, max_bytes=MAX_BYTES):
     info, src, out = MODEL_INFO[model], MODELS / model, Path(out)
     dtype = dtype or info["default_dtype"]
-    if info["format"] == "llama2c":
-        config, tensors = read_llama2c(src / "model.bin")
-    else:
-        config, tensors = read_hf(src)
+    config, tensors = load_source(model)
     for key, want in info["expect"].items():
         if config[key] != want:
             raise SystemExit(f"{model}: {key} is {config[key]}, expected {want}. Stopping.")
+
+    parameters = int(sum(t.size for t in tensors.values()))
+    if dtype == "q8" and model == "gpt2":
+        # A few columns of GPT-2's embeddings are much larger than the rest and would use up
+        # every row's int8 range. Divide each column by its peak; the engine multiplies it back.
+        # This lifts top-1 agreement with the float32 model from 79% to 96% on sampled text.
+        columns = np.abs(tensors["embed"]).max(axis=0)
+        tensors["embed"] = tensors["embed"] / columns
+        tensors["embed_columns"] = columns
 
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob(f"{model}-*"):
         old.unlink()
     w = Writer(model, dtype, out, max_bytes)
-    w.write_table("embed", "embed", "embed", tensors["embed"])
-    if "output" in tensors:
-        w.write_table("output", "output", "output", tensors["output"])
+    for name in ("embed", "positions", "output"):
+        if name in tensors:
+            w.write_table(name, name, name, tensors[name])
     last = config["n_layers"] - 1
     for i in range(config["n_layers"]):
         prefix = f"layers.{i}."
-        layer = [(n, t) for n, t in tensors.items() if n.startswith(prefix)]
-        w.write_layer(i, layer + ([("norm", tensors["norm"])] if i == last else []))
+        final = ("norm", "norm_bias", "embed_columns") if i == last else ()
+        w.write_layer(i, [(n, t) for n, t in tensors.items() if n.startswith(prefix) or n in final])
 
     tok_name = f"{model}-tokenizer.bin"
     if info["format"] == "llama2c":
@@ -444,9 +531,9 @@ def convert(model, dtype=None, out=DIST_MODELS, max_bytes=MAX_BYTES):
     w.files.append({"name": tok_name, "size": len(tok),
                     "sha256": hashlib.sha256(tok).hexdigest(), "kind": "tokenizer"})
     manifest = {
-        "format": 1, "id": model, "name": info["name"], "architecture": "llama",
+        "format": 1, "id": model, "name": info["name"], "architecture": "gpt2" if info["format"] == "gpt2" else "llama",
         "license": info["license"], "source": info["source"],
-        "parameters": int(sum(t.size for t in tensors.values())),
+        "parameters": parameters,
         "config": config,
         "tokenizer": tok_meta,
         "chat_template": info["chat_template"],

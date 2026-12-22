@@ -19,11 +19,11 @@ from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
 ENGINE = [
-    "sampler.js", "llama.js", "weights.js",
-    "tokenizer-llama2c.js", "tokenizer-bpe.js",
-    "story.js", "chat.js", "host.js",
+    "sampler.js", "math.js", "llama.js", "gpt2.js", "weights.js",
+    "tokenizer-llama2c.js", "tokenizer-bpe.js", "text-stream.js",
+    "story.js", "chat.js", "free-text.js", "host.js",
 ]
-PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "app.js"]
+PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "modes.js", "app.js"]
 
 
 def bundle(names):
@@ -53,7 +53,7 @@ def catalogue(models, folder):
         m = json.loads(raw)
         entries.append({
             "id": model, "name": m["name"], "parameters": m["parameters"],
-            "chatTemplate": m["chat_template"],
+            "mode": m["chat_template"], "system": m["tokenizer"].get("system_prompt", ""),
             "bytes": sum(f["size"] for f in m["files"]),
             "manifest": {"name": path.name, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
         })
@@ -99,11 +99,11 @@ def build_fragment(models, folder=DIST_MODELS, base_url=""):
         "(function () {", '"use strict";', "",
         "// Engine. Its source also becomes the Web Worker.",
         "function engineModule() {", '"use strict";', bundle(ENGINE),
-        "return { createHost, runWorker, storyOpening, storyLine };", "}", "",
+        "return { createHost, runWorker, storyOpening, storyLine, textPiece };", "}", "",
         bundle(PAGE), "",
         f"boot({json.dumps(catalogue(models, folder), indent=2)});", "})();",
     ])
-    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js,
+    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js, "MODELS": json.dumps(models),
              "BASE_URL": json.dumps(base_url)[1:-1].replace("<", "\\u003c")}
     html = re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], (SRC / "page.html").read_text())
     check(html)
@@ -132,7 +132,7 @@ def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", ba
 def main():
     default_out = ROOT / "dist" / "confluence.html"
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", nargs="+", default=["smollm2-135m", "stories15m"])
+    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "gpt2"])
     ap.add_argument("--model-dir", default=DIST_MODELS)
     ap.add_argument("--base-url", default="")
     ap.add_argument("--out", default=None)

@@ -46,7 +46,7 @@ test("the page with stories260K", async (t) => {
     await part(page, "go").click();
     assert.match(await turnDone(page), /Then it rained\./);
     assert.equal(await part(page, "go").textContent(), "Keep going");
-    await part(page, "newStory").click();
+    await part(page, "restart").click();
     assert.equal(await part(page, "story").textContent(), "");
     assert.equal(await part(page, "go").textContent(), "Start the story");
   });
