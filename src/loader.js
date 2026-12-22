@@ -23,8 +23,10 @@ function looksLikeHtml(response, bytes) {
   return /^\s*<(!doctype|html)/i.test(start);
 }
 
-async function download(file, url, retrying, onBytes) {
+async function download(file, url, retrying, onBytes, signal) {
   const abort = new AbortController();
+  const cancel = () => abort.abort();
+  signal.addEventListener("abort", cancel);
   let timer;
   const alive = () => {
     clearTimeout(timer);
@@ -70,11 +72,13 @@ async function download(file, url, retrying, onBytes) {
     throw error;
   } finally {
     clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
   }
 }
 
 // Get one file ({name, size, sha256}) from the cache or the network, checked either way.
-export async function loadPiece(file, { model, settings, cache, onBytes = () => {}, retryDelay = 500 }) {
+// Aborting `signal` stops it early with an error.
+export async function loadPiece(file, { model, settings, cache, signal, onBytes = () => {}, retryDelay = 500 }) {
   const saved = await cache.get(file.sha256);
   if (saved) {
     if (saved.byteLength === file.size && (await sha256(saved)) === file.sha256) {
@@ -85,12 +89,12 @@ export async function loadPiece(file, { model, settings, cache, onBytes = () => 
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      const buffer = await download(file, fileUrl(file.name, settings), attempt > 0, onBytes);
+      const buffer = await download(file, fileUrl(file.name, settings), attempt > 0, onBytes, signal);
       await cache.put(model, file.sha256, buffer);
       return buffer;
     } catch (error) {
       onBytes(0);
-      if (attempt >= RETRIES) {
+      if (attempt >= RETRIES || signal.aborted) {
         error.message = `${file.name} ${error.message}`;
         throw error;
       }
@@ -105,7 +109,7 @@ export async function loadPieces(files, options, onProgress, onPiece) {
   const queue = files.slice();
   const errors = [];
   const worker = async () => {
-    for (let file; (file = queue.shift()); ) {
+    for (let file; !options.signal.aborted && (file = queue.shift()); ) {
       const onBytes = (n) => onProgress(file, n);
       try {
         onPiece(file, await loadPiece(file, { ...options, onBytes }));

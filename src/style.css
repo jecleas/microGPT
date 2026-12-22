@@ -23,8 +23,10 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+#microgpt .mg-head > div { min-width: 0; }
+#microgpt .mg-head button { flex: none; }
 #microgpt .mg-title { font: 700 1.5rem/1.2 Georgia, "Times New Roman", serif; }
-#microgpt .mg-sub, #microgpt .mg-hint, #microgpt .mg-foot, #microgpt .mg-notice, #microgpt .mg-forgot { font-size: .875rem; color: var(--soft); }
+#microgpt .mg-hint, #microgpt .mg-foot, #microgpt .mg-notice, #microgpt .mg-forgot { font-size: .875rem; color: var(--soft); }
 
 #microgpt button {
   font: 600 1rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; margin: 0; padding: .5rem 1rem;
@@ -33,7 +35,15 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt button:hover { filter: brightness(1.12); }
 #microgpt button.mg-quiet { color: var(--ink); background: transparent; border-color: var(--control); font-weight: 500; font-size: .875rem; }
 #microgpt button.mg-quiet:hover { background: var(--raised); filter: none; }
-#microgpt :is(button, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#microgpt :is(button, textarea, input, select, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#microgpt .mg-pick { display: flex; align-items: center; gap: .5rem; margin-top: .375rem; font-size: .875rem; font-weight: 500; color: var(--soft); }
+#microgpt select {
+  font: 600 .875rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; width: auto; min-width: 0; max-width: 100%; height: auto; min-height: 36px; margin: 0; padding: .25rem .5rem;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 8px;
+}
+#microgpt .mg-ask { margin-bottom: 1rem; padding: 1rem; background: var(--raised); border-radius: 10px; }
+#microgpt .mg-ask div { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 
 #microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
 #microgpt .mg-alert button { margin-top: .75rem; }
@@ -57,6 +67,14 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-story p + p { margin-top: .75rem; }
 #microgpt .mg-story .mg-you { padding-left: .75rem; color: var(--accent); border-left: 3px solid var(--accent); }
 #microgpt .mg-story .mg-end { font-style: italic; color: var(--soft); }
+/* Chat: two sides. */
+#microgpt .mg-chatml p { width: fit-content; max-width: 88%; padding: .5rem .875rem; font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--surface); border-radius: 12px 12px 12px 3px; }
+#microgpt .mg-chatml .mg-you { margin-left: auto; padding: .5rem .875rem; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 12px 12px 3px 12px; }
+#microgpt .mg-chatml p:empty::before { content: "\2026"; }
+/* Free text: one running passage, the user's part underlined. */
+#microgpt .mg-text p { display: inline; }
+#microgpt .mg-text .mg-you { padding: 0; border: 0; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
 #microgpt .mg-forgot { margin-bottom: .75rem; }
 
 #microgpt label { display: block; margin: 0; padding: 0; font-weight: 600; color: var(--ink); text-align: left; }
@@ -73,6 +91,8 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-stats dt { font-size: .8125rem; font-weight: 400; color: var(--soft); }
 #microgpt .mg-stats dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 #microgpt summary { width: max-content; padding: .625rem 0; font-size: .875rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+#microgpt .mg-sys { margin: .5rem 0 1rem; font-size: .875rem; font-weight: 500; }
+#microgpt .mg-sys textarea { display: block; margin-top: .375rem; }
 #microgpt .mg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem 1.5rem; margin: .5rem 0 1rem; }
 #microgpt .mg-fields label { font-size: .875rem; font-weight: 500; }
 #microgpt .mg-fields output { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }

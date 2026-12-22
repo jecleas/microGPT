@@ -8,13 +8,20 @@
             If it has a query string, the name goes in before the "?".
   fileUrls  Full addresses for single files, when they don't share one base, e.g.
               "stories15m-layer-0.bin": "/some/address/123",
-            These win over baseUrl. Include the manifest file too.
+            These win over baseUrl. Include the manifest files too.
+  defaultModel  The model that loads first. If empty, the first in the list below.
+  models    Which models to offer. Switching to a big one asks first.
+            Remove a model if you haven't uploaded its files.
+  maxContext  The most tokens a model may remember. Lower this to save memory.
 -->
 <script>
 window.microgptSettings = {
   baseUrl: "{{BASE_URL}}",
   fileUrls: {
-  }
+  },
+  defaultModel: "",
+  models: {{MODELS}},
+  maxContext: 1024
 };
 </script>
 <!-- END OF SETTINGS -->
@@ -26,11 +33,19 @@ window.microgptSettings = {
 <div id="microgpt">
   <header class="mg-head">
     <div>
-      <p class="mg-title">Story buddy</p>
-      <p class="mg-sub" data-mg="modelName"></p>
+      <p class="mg-title" data-mg="title"></p>
+      <label class="mg-pick" data-mg="pick" hidden>Model <select data-mg="model"></select></label>
     </div>
-    <button type="button" class="mg-quiet" data-mg="newStory" hidden>New story</button>
+    <button type="button" class="mg-quiet" data-mg="restart" hidden></button>
   </header>
+
+  <div class="mg-ask" data-mg="ask" hidden>
+    <p role="status" data-mg="askText"></p>
+    <div>
+      <button type="button" data-mg="askYes">Download</button>
+      <button type="button" class="mg-quiet" data-mg="askNo">Not now</button>
+    </div>
+  </div>
 
   <div class="mg-alert" role="alert" data-mg="alert" hidden>
     <p data-mg="alertText"></p>
@@ -45,14 +60,14 @@ window.microgptSettings = {
     <p class="mg-loading-bytes" data-mg="bytes"></p>
   </section>
 
-  <section class="mg-main" data-mg="main" aria-label="Story" hidden>
-    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="The story so far" hidden></div>
-    <p class="mg-forgot" data-mg="forgot" hidden>The story is longer than the model can remember, so it has forgotten the beginning.</p>
+  <section class="mg-main" data-mg="main" aria-label="Writing with the model" hidden>
+    <div class="mg-story" data-mg="story" tabindex="0" role="region" hidden></div>
+    <p class="mg-forgot" data-mg="forgot" hidden>This is longer than the model can remember, so it has forgotten the beginning.</p>
 
     <form data-mg="form">
       <label for="microgpt-input" data-mg="label"></label>
       <div class="mg-row">
-        <textarea id="microgpt-input" rows="2" maxlength="300" data-mg="input" aria-describedby="microgpt-hint"></textarea>
+        <textarea id="microgpt-input" rows="2" data-mg="input" aria-describedby="microgpt-hint"></textarea>
         <button type="submit" class="mg-go" data-mg="go"></button>
       </div>
       <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
@@ -63,11 +78,13 @@ window.microgptSettings = {
       <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
       <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
       <div><dt>Model size</dt><dd data-mg="params"></dd></div>
-      <div><dt>Story memory</dt><dd data-mg="context"></dd></div>
+      <div><dt>Context used</dt><dd data-mg="context"></dd></div>
     </dl>
 
     <details class="mg-settings">
-      <summary>Writing settings</summary>
+      <summary>Settings</summary>
+      <label class="mg-sys" data-mg="systemBox" hidden>Instructions for the model (system prompt)
+        <textarea rows="2" maxlength="1000" data-mg="system"></textarea></label>
       <div class="mg-fields">
         <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
           <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
@@ -75,14 +92,14 @@ window.microgptSettings = {
           <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
         <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
           <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
-        <label>Seed (same number, same story)
+        <label>Seed (same number, same result)
           <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
       </div>
       <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
     </details>
   </section>
 
-  <p class="mg-foot">This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.</p>
+  <p class="mg-foot" data-mg="foot"></p>
 </div>
 
 <script>

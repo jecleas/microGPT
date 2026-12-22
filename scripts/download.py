@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch model sources into models/<model>/.
 
-    python3 scripts/download.py                 # the two stories models
+    python3 scripts/download.py                 # every model the page offers
     python3 scripts/download.py smollm2-135m    # a named model
 """
 import hashlib
@@ -17,6 +17,8 @@ from settings import MODELS
 HF = "https://huggingface.co"
 TINY = f"{HF}/karpathy/tinyllamas/resolve/main"
 SMOL = f"{HF}/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main"
+GPT2 = f"{HF}/openai-community/gpt2/resolve/main"
+QWEN = f"{HF}/Qwen/Qwen2.5-0.5B-Instruct/resolve/main"
 LLAMA2C = "https://raw.githubusercontent.com/karpathy/llama2.c/master"
 
 # model -> {local name: (url, pinned sha256 or None)}
@@ -34,14 +36,32 @@ SOURCES = {
                       "50a52ef822ee9e83de5ce9d0be0a025a773d019437f58b5ff9dcafb063ece361"),
     },
     "smollm2-135m": {
-        n: (f"{SMOL}/{n}", None)
+        "model.safetensors": (f"{SMOL}/model.safetensors",
+                             "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c"),
+        "config.json": (f"{SMOL}/config.json",
+                       "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a"),
+        "tokenizer.json": (f"{SMOL}/tokenizer.json",
+                          "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"),
+        "tokenizer_config.json": (f"{SMOL}/tokenizer_config.json",
+                                 "4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df"),
+    },
+    "gpt2": {
+        "model.safetensors": (f"{GPT2}/model.safetensors",
+                             "248dfc3911869ec493c76e65bf2fcf7f615828b0254c12b473182f0f81d3a707"),
+        "config.json": (f"{GPT2}/config.json",
+                       "0daed7749b4f02b8f76240d5444551d7b08712dab4d0adb8239c56ba823bb7b4"),
+        "tokenizer.json": (f"{GPT2}/tokenizer.json",
+                          "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6"),
+    },
+    "qwen2.5-0.5b": {
+        n: (f"{QWEN}/{n}", None)
         for n in ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
     },
     # Reference implementation, used only by the tests.
     "llama2c": {"run.c": (f"{LLAMA2C}/run.c",
                       "9c4f2d5c6ae01b71726d1cc37530d71e60bff0ec7cc012565f16a43c1ca658bd")},
 }
-DEFAULT = ["stories260k", "stories15m", "llama2c"]
+DEFAULT = ["stories260k", "stories15m", "smollm2-135m", "gpt2", "llama2c"]
 
 
 def _ssl_context():
@@ -71,19 +91,37 @@ def fetch(model, name, url, pinned):
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         tmp = dest.with_name(dest.name + ".part")
-        for attempt in range(1, 5):
+        for attempt in range(1, 13):
             try:
-                with urllib.request.urlopen(url, timeout=60, context=SSL_CONTEXT) as r, open(tmp, "wb") as f:
-                    want = r.headers.get("Content-Length")
-                    while chunk := r.read(1 << 20):
-                        f.write(chunk)
-                if want and tmp.stat().st_size != int(want):
+                existing = tmp.stat().st_size if tmp.exists() else 0
+                headers = {"Range": f"bytes={existing}-"} if existing else {}
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=60, context=SSL_CONTEXT) as r:
+                    resumed = existing > 0 and r.status == 206
+                    cr = r.headers.get("Content-Range")
+                    cl = r.headers.get("Content-Length")
+                    if resumed and cr and "/" in cr and cr.rsplit("/", 1)[1].isdigit():
+                        want = int(cr.rsplit("/", 1)[1])
+                    elif cl:
+                        want = (existing if resumed else 0) + int(cl)
+                    else:
+                        want = None
+                    with open(tmp, "ab" if resumed else "wb") as f:
+                        while chunk := r.read(1 << 20):
+                            f.write(chunk)
+                if want and tmp.stat().st_size != want:
                     raise OSError(f"got {tmp.stat().st_size} of {want} bytes")
                 break
-            except OSError as e:
-                if attempt == 4:
+            except urllib.error.HTTPError as e:
+                if e.code == 416 and tmp.exists():
+                    tmp.unlink()
+                elif attempt == 12:
                     raise SystemExit(f"{url}: {e}")
-                time.sleep(2 ** attempt)
+                time.sleep(min(30, 2 ** attempt))
+            except OSError as e:
+                if attempt == 12:
+                    raise SystemExit(f"{url}: {e}")
+                time.sleep(min(30, 2 ** attempt))
         os.replace(tmp, dest)
     digest = sha256(dest)
     if pinned and digest != pinned:

@@ -65,9 +65,13 @@ export class PieceCache {
     return this.run("readwrite", (store) => store.clear());
   }
 
+  // Hashes of the files saved for a model.
+  async saved(model) {
+    return (await this.run("readonly", (store) => store.index("model").getAllKeys(model))) || [];
+  }
+
   // Drop files left over from an older build of this model.
   async prune(model, keep) {
-    const saved = await this.run("readonly", (store) => store.index("model").getAllKeys(model));
-    for (const key of saved || []) if (!keep.has(key)) await this.remove(key);
+    for (const key of await this.saved(model)) if (!keep.has(key)) await this.remove(key);
   }
 }

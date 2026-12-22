@@ -18,8 +18,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
-ENGINE = ["sampler.js", "llama.js", "weights.js", "tokenizer-llama2c.js", "story.js", "host.js"]
-PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "app.js"]
+ENGINE = [
+    "sampler.js", "math.js", "llama.js", "gpt2.js", "weights.js",
+    "tokenizer-llama2c.js", "tokenizer-bpe.js", "text-stream.js",
+    "story.js", "chat.js", "free-text.js", "host.js",
+]
+PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "modes.js", "app.js"]
 
 
 def bundle(names):
@@ -49,6 +53,7 @@ def catalogue(models, folder):
         m = json.loads(raw)
         entries.append({
             "id": model, "name": m["name"], "parameters": m["parameters"],
+            "mode": m["chat_template"], "system": m["tokenizer"].get("system_prompt", ""),
             "bytes": sum(f["size"] for f in m["files"]),
             "manifest": {"name": path.name, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
         })
@@ -71,19 +76,42 @@ def check(html):
             sys.exit(f"CSS selector is not limited to #microgpt: {selector.strip()}")
 
 
-def build(models, folder=DIST_MODELS, out=ROOT / "dist" / "confluence.html", base_url=""):
+PAGES_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>microGPT</title>
+<style>
+body {{ margin: 0; padding: 1.5rem 1rem; background: #f6f7fb; }}
+@media (prefers-color-scheme: dark) {{ body {{ background: #0e1022; }} }}
+</style>
+</head>
+<body>
+{fragment}
+</body>
+</html>
+"""
+
+
+def build_fragment(models, folder=DIST_MODELS, base_url=""):
     js = "\n".join([
         "(function () {", '"use strict";', "",
         "// Engine. Its source also becomes the Web Worker.",
         "function engineModule() {", '"use strict";', bundle(ENGINE),
-        "return { createHost, runWorker, storyOpening, storyLine };", "}", "",
+        "return { createHost, runWorker, storyOpening, storyLine, textPiece };", "}", "",
         bundle(PAGE), "",
         f"boot({json.dumps(catalogue(models, folder), indent=2)});", "})();",
     ])
-    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js,
+    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js, "MODELS": json.dumps(models),
              "BASE_URL": json.dumps(base_url)[1:-1].replace("<", "\\u003c")}
     html = re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], (SRC / "page.html").read_text())
     check(html)
+    return html
+
+
+def build(models, folder=DIST_MODELS, out=ROOT / "dist" / "confluence.html", base_url=""):
+    html = build_fragment(models, folder, base_url)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html)
@@ -93,15 +121,27 @@ def build(models, folder=DIST_MODELS, out=ROOT / "dist" / "confluence.html", bas
     return out
 
 
+def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", base_url="models/"):
+    fragment = build_fragment(models, folder, base_url)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(PAGES_TEMPLATE.format(fragment=fragment))
+    return out
+
+
 def main():
+    default_out = ROOT / "dist" / "confluence.html"
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", nargs="+", default=["stories15m"])
+    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "gpt2"])
     ap.add_argument("--model-dir", default=DIST_MODELS)
     ap.add_argument("--base-url", default="")
-    ap.add_argument("--out", default=ROOT / "dist" / "confluence.html")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    out = build(a.models, a.model_dir, a.out, a.base_url)
+    out = build(a.models, a.model_dir, a.out or default_out, a.base_url)
     print(f"{out}: {out.stat().st_size:,} bytes")
+    if a.out is None:
+        pages_out = build_pages(a.models, a.model_dir, ROOT / "dist" / "index.html", a.base_url or "models/")
+        print(f"{pages_out}: {pages_out.stat().st_size:,} bytes")
 
 
 if __name__ == "__main__":

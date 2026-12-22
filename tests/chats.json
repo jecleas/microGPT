@@ -1,0 +1,5 @@
+[
+  [{"role": "user", "content": "Hello!"}],
+  [{"role": "system", "content": "You are a pirate."}, {"role": "user", "content": "What is 12 + 30?"}],
+  [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello! How can I help?"}, {"role": "user", "content": "\n  Tell me about caf\u00e9s \ud83d\ude00\n"}]
+]

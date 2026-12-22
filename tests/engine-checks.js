@@ -5,11 +5,11 @@ import { argmax } from "../src/sampler.js";
 import { loadModel, loadReference } from "./helpers.js";
 
 export function checkFloat32(id) {
-  test(`${id}: float32 logits match run.c`, (t) => {
+  test(`${id}: float32 logits match the reference`, (t) => {
     const { manifest, model } = loadModel("models/f32", id);
     for (const name of ["greedy", "sampled"]) {
       const ref = loadReference(id, name, manifest.config.vocab_size);
-      assert.equal(ref.steps, manifest.config.context);
+      assert.ok(ref.steps >= 200);
       let worst = 0;
       for (let pos = 0; pos < ref.steps; pos++) {
         const got = model.forward(ref.tokens[pos], pos);

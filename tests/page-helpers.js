@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-export async function setUp(t, model, launchArgs = []) {
-  const out = `${root}models/test-pages/${model}-${process.pid}.html`;
+// `models` is one id or several.
+export async function setUp(t, models, launchArgs = []) {
+  models = [models].flat();
+  const out = `${root}models/test-pages/${models[0]}-${process.pid}.html`;
   mkdirSync(`${root}models/test-pages`, { recursive: true });
-  execFileSync("python3", ["build.py", "--models", model, "--out", out], { cwd: root });
+  execFileSync("python3", ["build.py", "--models", ...models, "--out", out], { cwd: root });
   const site = {
     html: readFileSync(out, "utf8"),
     wrap: (html) => html, // the page around the fragment
@@ -27,7 +29,7 @@ export async function setUp(t, model, launchArgs = []) {
       res.end(name ? `<iframe sandbox="allow-scripts" src="/" style="width:800px;height:800px"></iframe>` : site.wrap(site.html));
       return;
     }
-    if (!name.startsWith(model)) return res.writeHead(404).end();
+    if (!models.some((m) => name.startsWith(m))) return res.writeHead(404).end();
     site.requests.push(name);
     site.urls.push(req.url);
     site.most = Math.max(site.most, ++active);
@@ -45,6 +47,7 @@ export async function setUp(t, model, launchArgs = []) {
   site.port = server.address().port;
   site.url = `http://localhost:${site.port}/`;
   const browser = await chromium.launch({ args: launchArgs });
+  site.browser = browser;
   t.after(async () => { await browser.close(); server.closeAllConnections(); server.close(); });
   site.open = async (options = {}, path = "", context = null) => {
     const page = await (context || (await browser.newContext(options))).newPage();
@@ -69,6 +72,6 @@ export async function say(page, text) {
 // Wait until the model has finished its turn, then return the story so far.
 export async function turnDone(page) {
   await page.waitForFunction(() => document.querySelector('[data-mg="live"]').textContent &&
-    document.querySelector('[data-mg="go"]').textContent !== "Stop");
+    document.querySelector('[data-mg="go"]').textContent !== "Stop", null, { timeout: 90000 });
   return part(page, "story").innerText();
 }

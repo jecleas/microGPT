@@ -1,13 +1,20 @@
 # Model licences and attribution
 
-Model files are not stored in this repository. They are downloaded and converted by the scripts.
+Converted models are in `dist/models/`. Full licence texts are in `licences/`.
 
 | Model | Author | Licence | Source |
 | --- | --- | --- | --- |
 | TinyStories 260K (`stories260k`) | Andrej Karpathy | MIT | https://huggingface.co/karpathy/tinyllamas |
 | TinyStories 15M (`stories15m`) | Andrej Karpathy | MIT | https://huggingface.co/karpathy/tinyllamas |
+| SmolLM2 135M Instruct (`smollm2-135m`) | Hugging Face TB | Apache-2.0 | https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct |
+| GPT-2 small (`gpt2`) | OpenAI | Modified MIT | https://huggingface.co/openai-community/gpt2 |
 
-Changes made: weight matrices are quantised to int8 and split into smaller files.
+Changes made to all of them: weight matrices are quantised to int8, tensors are regrouped by layer and
+split into files of at most 5,000,000 bytes, and the SmolLM2 and GPT-2 tokenizers are repacked. For
+GPT-2, the embedding columns are also rescaled.
 
-The stories tokenizer comes from [llama2.c](https://github.com/karpathy/llama2.c) (MIT, Andrej
-Karpathy). Its `run.c` is downloaded as the test reference and is not shipped.
+`scripts/convert.py` also supports Qwen2.5 0.5B Instruct (Alibaba Cloud, Apache-2.0), which is not
+included here.
+
+The stories tokenizer and the test reference `run.c` come from
+[llama2.c](https://github.com/karpathy/llama2.c) (MIT, Andrej Karpathy).

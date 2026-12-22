@@ -48,8 +48,15 @@ export function storyLine(text) {
   return endSentence(capitalise(tidy(text)));
 }
 
+// True if a sentence has just ended and `next` starts something new, except inside a
+// quotation.
+export function atSentenceEnd(text, next) {
+  return ENDS_SENTENCE.test(text) && /^\s/.test(next) && (text.match(/"/g) || []).length % 2 === 0;
+}
+
 export const storyFormat = {
   maxNew: TURN_TOKENS,
+  penalisePrompt: true,
 
   // turns: [{role, text, tokens?}]. Drops the oldest text when it no longer fits,
   // cutting at a sentence end if there is one nearby.
@@ -68,13 +75,9 @@ export const storyFormat = {
         }
       }
     }
-    return { tokens: [bos, ...tokens.slice(cut)], dropped: cut, stopIds: [bos, eos] };
+    return { tokens: [bos, ...tokens.slice(cut)], forgot: cut > 0, stopIds: [bos, eos] };
   },
 
-  // Called before `next` is added. True ends the turn at a sentence end, but not
-  // inside a quotation.
-  shouldStop(text, next, count) {
-    return count >= SOFT_TURN && ENDS_SENTENCE.test(text) && /^\s/.test(next) &&
-      (text.match(/"/g) || []).length % 2 === 0;
-  },
+  // Called before `next` is added. True ends the turn.
+  shouldStop: (text, next, count) => count >= SOFT_TURN && atSentenceEnd(text, next),
 };
