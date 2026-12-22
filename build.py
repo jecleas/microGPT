@@ -18,7 +18,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
-ENGINE = ["sampler.js", "llama.js", "weights.js", "tokenizer-llama2c.js", "story.js", "host.js"]
+ENGINE = [
+    "sampler.js", "llama.js", "weights.js",
+    "tokenizer-llama2c.js", "tokenizer-bpe.js",
+    "story.js", "chat.js", "host.js",
+]
 PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "app.js"]
 
 
@@ -49,6 +53,7 @@ def catalogue(models, folder):
         m = json.loads(raw)
         entries.append({
             "id": model, "name": m["name"], "parameters": m["parameters"],
+            "chatTemplate": m["chat_template"],
             "bytes": sum(f["size"] for f in m["files"]),
             "manifest": {"name": path.name, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
         })
@@ -95,7 +100,7 @@ def build(models, folder=DIST_MODELS, out=ROOT / "dist" / "confluence.html", bas
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", nargs="+", default=["stories15m"])
+    ap.add_argument("--models", nargs="+", default=["smollm2-135m", "stories15m"])
     ap.add_argument("--model-dir", default=DIST_MODELS)
     ap.add_argument("--base-url", default="")
     ap.add_argument("--out", default=ROOT / "dist" / "confluence.html")

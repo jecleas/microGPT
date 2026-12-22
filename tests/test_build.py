@@ -25,7 +25,17 @@ def rebuild(folder, model):
             assert a == end, "rows must be contiguous"
             end = b
             raw = (folder / p["file"]).read_bytes()
-            if t["dtype"] == "q8":
+            if t["dtype"] == "q4":
+                assert p["scale_offset"] % 4 == 0
+                g = t.get("group_size", 32)
+                groups = cols // g
+                s = np.frombuffer(raw, "<f2", (b - a) * groups, p["scale_offset"]).astype(np.float32).reshape(-1, groups)
+                pk = np.frombuffer(raw, np.uint8, (b - a) * (cols // 2), p["offset"]).reshape(-1, cols // 2)
+                q = np.empty((b - a, cols), dtype=np.float32)
+                q[:, 0::2] = (pk & 15).astype(np.float32) - 8
+                q[:, 1::2] = (pk >> 4).astype(np.float32) - 8
+                rows.append(((q.reshape(-1, groups, g) * s[:, :, None]).reshape(-1, cols), s))
+            elif t["dtype"] == "q8":
                 assert p["scale_offset"] % 4 == 0
                 q = np.frombuffer(raw, np.int8, (b - a) * cols, p["offset"]).reshape(-1, cols)
                 s = np.frombuffer(raw, "<f4", b - a, p["scale_offset"])
@@ -88,7 +98,9 @@ class Page(unittest.TestCase):
                 build.check(self.html + bad)
 
     def test_page_matches_the_converted_files(self):
-        for entry in build.catalogue(["stories15m"], ROOT / "dist/models"):
+        models = [m for m in ("smollm2-135m", "qwen2.5-0.5b", "stories15m")
+                  if (ROOT / "dist/models" / f"{m}-manifest.json").exists()]
+        for entry in build.catalogue(models, ROOT / "dist/models"):
             self.assertIn(entry["manifest"]["sha256"], self.html)
 
 

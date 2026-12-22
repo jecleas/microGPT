@@ -17,6 +17,7 @@ from settings import MODELS
 HF = "https://huggingface.co"
 TINY = f"{HF}/karpathy/tinyllamas/resolve/main"
 SMOL = f"{HF}/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main"
+QWEN = f"{HF}/Qwen/Qwen2.5-0.5B-Instruct/resolve/main"
 LLAMA2C = "https://raw.githubusercontent.com/karpathy/llama2.c/master"
 
 # model -> {local name: (url, pinned sha256 or None)}
@@ -35,6 +36,10 @@ SOURCES = {
     },
     "smollm2-135m": {
         n: (f"{SMOL}/{n}", None)
+        for n in ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
+    },
+    "qwen2.5-0.5b": {
+        n: (f"{QWEN}/{n}", None)
         for n in ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
     },
     # Reference implementation, used only by the tests.

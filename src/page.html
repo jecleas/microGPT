@@ -1,14 +1,15 @@
 <!--
-  microGPT: a tiny language model that runs in this page.
+  microGPT: tiny language models that run entirely in this page.
 
   SETTINGS - the only part you need to edit
   =========================================
-  baseUrl   Where the model files are. Each file name is added to the end.
-            Leave it empty if the files sit next to this page.
-            If it has a query string, the name goes in before the "?".
-  fileUrls  Full addresses for single files, when they don't share one base, e.g.
-              "stories15m-layer-0.bin": "/some/address/123",
-            These win over baseUrl. Include the manifest file too.
+  baseUrl      Where the model files are. Each file name is added to the end.
+               Leave it empty if the files sit next to this page.
+               If it has a query string, the name goes in before the "?".
+  fileUrls     Full addresses for single files, when they don't share one base, e.g.
+                 "smollm2-135m-layer-0.bin": "/some/address/123",
+               These win over baseUrl. Include the manifest file too.
+  defaultModel Optional model id to load first (defaults to the first in the catalogue).
 -->
 <script>
 window.microgptSettings = {
@@ -26,10 +27,13 @@ window.microgptSettings = {
 <div id="microgpt">
   <header class="mg-head">
     <div>
-      <p class="mg-title">Story buddy</p>
+      <p class="mg-title" data-mg="title">microGPT</p>
       <p class="mg-sub" data-mg="modelName"></p>
     </div>
-    <button type="button" class="mg-quiet" data-mg="newStory" hidden>New story</button>
+    <div class="mg-head-actions">
+      <select class="mg-select" data-mg="modelSelect" aria-label="Choose model" hidden></select>
+      <button type="button" class="mg-quiet" data-mg="newStory" hidden>New chat</button>
+    </div>
   </header>
 
   <div class="mg-alert" role="alert" data-mg="alert" hidden>
@@ -45,14 +49,20 @@ window.microgptSettings = {
     <p class="mg-loading-bytes" data-mg="bytes"></p>
   </section>
 
-  <section class="mg-main" data-mg="main" aria-label="Story" hidden>
-    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="The story so far" hidden></div>
-    <p class="mg-forgot" data-mg="forgot" hidden>The story is longer than the model can remember, so it has forgotten the beginning.</p>
+  <section class="mg-main" data-mg="main" aria-label="Conversation" hidden>
+    <div class="mg-starters" data-mg="starters" hidden>
+      <button type="button" class="mg-chip" data-mg-prompt="Explain how rainbows form in three simple sentences.">How do rainbows form?</button>
+      <button type="button" class="mg-chip" data-mg-prompt="Write a short haiku about coding late at night.">Haiku about coding</button>
+      <button type="button" class="mg-chip" data-mg-prompt="Give me 3 practical tips for staying focused while reading.">3 tips for focus</button>
+    </div>
+
+    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="Conversation" hidden></div>
+    <p class="mg-forgot" data-mg="forgot" hidden>This conversation is longer than the model can remember, so earlier messages were trimmed.</p>
 
     <form data-mg="form">
       <label for="microgpt-input" data-mg="label"></label>
       <div class="mg-row">
-        <textarea id="microgpt-input" rows="2" maxlength="300" data-mg="input" aria-describedby="microgpt-hint"></textarea>
+        <textarea id="microgpt-input" rows="2" maxlength="4000" data-mg="input" aria-describedby="microgpt-hint"></textarea>
         <button type="submit" class="mg-go" data-mg="go"></button>
       </div>
       <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
@@ -63,26 +73,30 @@ window.microgptSettings = {
       <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
       <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
       <div><dt>Model size</dt><dd data-mg="params"></dd></div>
-      <div><dt>Story memory</dt><dd data-mg="context"></dd></div>
+      <div><dt data-mg="contextLabel">Memory</dt><dd data-mg="context"></dd></div>
     </dl>
 
     <details class="mg-settings">
-      <summary>Writing settings</summary>
+      <summary>Settings</summary>
+      <div class="mg-sys" data-mg="systemBox" hidden>
+        <label for="microgpt-sys">System prompt</label>
+        <textarea id="microgpt-sys" rows="2" maxlength="1000" data-mg="systemPrompt"></textarea>
+      </div>
       <div class="mg-fields">
         <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
-          <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
+          <input type="range" min="0" max="1.5" step="0.1" value="0.7" data-mg="temperature"></label>
         <label>Word choice (top-p) <output data-mg="topPOut"></output>
           <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
         <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
           <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
-        <label>Seed (same number, same story)
+        <label>Seed (same number, same reply)
           <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
       </div>
       <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
     </details>
   </section>
 
-  <p class="mg-foot">This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.</p>
+  <p class="mg-foot" data-mg="foot">Runs locally in your browser with no server. Small models can make mistakes. Nothing you write leaves this page.</p>
 </div>
 
 <script>

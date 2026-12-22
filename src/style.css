@@ -1,6 +1,7 @@
 #microgpt {
   --surface: #ffffff; --raised: #f3f4fb; --ink: #1e2240; --soft: #575d7c; --line: #cfd3e6;
   --control: #7d84a6; --accent: #3d3ba8; --on-accent: #ffffff; --alert: #a3212b; --alert-bg: #fdeeee;
+  --user-bg: #e8e9fa;
   box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 1.25rem;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
   font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left;
@@ -9,12 +10,14 @@
   html:not([data-color-mode="light"]) #microgpt {
     --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
     --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+    --user-bg: #292e57;
     color-scheme: dark;
   }
 }
 html[data-color-mode="dark"] #microgpt {
   --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
   --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+  --user-bg: #292e57;
   color-scheme: dark;
 }
 #microgpt *, #microgpt *::before { box-sizing: border-box; }
@@ -22,9 +25,16 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt p, #microgpt dl, #microgpt dd, #microgpt dt, #microgpt form { margin: 0; padding: 0; color: inherit; }
 #microgpt .mg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-#microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+#microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem 1rem; margin-bottom: 1rem; }
+#microgpt .mg-head-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 #microgpt .mg-title { font: 700 1.5rem/1.2 Georgia, "Times New Roman", serif; }
 #microgpt .mg-sub, #microgpt .mg-hint, #microgpt .mg-foot, #microgpt .mg-notice, #microgpt .mg-forgot { font-size: .875rem; color: var(--soft); }
+
+#microgpt .mg-select {
+  font: 500 .875rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; padding: .5rem .75rem;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 8px; cursor: pointer;
+}
+#microgpt .mg-select:hover { background: var(--raised); }
 
 #microgpt button {
   font: 600 1rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; margin: 0; padding: .5rem 1rem;
@@ -33,7 +43,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt button:hover { filter: brightness(1.12); }
 #microgpt button.mg-quiet { color: var(--ink); background: transparent; border-color: var(--control); font-weight: 500; font-size: .875rem; }
 #microgpt button.mg-quiet:hover { background: var(--raised); filter: none; }
-#microgpt :is(button, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#microgpt :is(button, select, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 #microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
 #microgpt .mg-alert button { margin-top: .75rem; }
@@ -45,6 +55,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-house { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0; }
 #microgpt .mg-floor b { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 500; color: #cfcdf0; }
 #microgpt .mg-window { display: inline-block; position: relative; margin: 0 6px 6px 0; width: 34px; height: 46px; overflow: hidden; background: #11122d; border: 2px solid #6561a3; border-radius: 6px 6px 2px 2px; }
+#microgpt .mg-house-dense .mg-window { width: 18px; height: 24px; margin: 0 4px 4px 0; border-width: 1.5px; border-radius: 4px 4px 1px 1px; }
 #microgpt .mg-window i { position: absolute; inset: 0; background: #8c7a4a; transform: scaleY(0); transform-origin: bottom; transition: transform .2s; }
 #microgpt .mg-window.mg-lit { border-color: #ffe9a8; box-shadow: 0 0 14px #ffd76699; }
 #microgpt .mg-window.mg-lit i { background: #ffd766; }
@@ -52,11 +63,26 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-bar i { display: block; height: 100%; background: #ffd766; transform: scaleX(0); transform-origin: left; }
 #microgpt .mg-loading-bytes { margin-top: .5rem; font-size: .875rem; color: #dddcf5; font-variant-numeric: tabular-nums; }
 
+#microgpt .mg-starters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+#microgpt button.mg-chip {
+  min-height: 36px; padding: .375rem .75rem; font-size: .875rem; font-weight: 500;
+  color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: 999px;
+}
+#microgpt button.mg-chip:hover { border-color: var(--accent); filter: none; }
+
 #microgpt .mg-story { max-height: 28rem; overflow-y: auto; margin-bottom: 1rem; padding: 1rem 1.25rem; background: var(--raised); border-radius: 10px; }
 #microgpt .mg-story p { font: 400 1.125rem/1.65 Georgia, "Times New Roman", serif; max-width: 38em; white-space: pre-wrap; overflow-wrap: anywhere; }
 #microgpt .mg-story p + p { margin-top: .75rem; }
 #microgpt .mg-story .mg-you { padding-left: .75rem; color: var(--accent); border-left: 3px solid var(--accent); }
 #microgpt .mg-story .mg-end { font-style: italic; color: var(--soft); }
+
+#microgpt .mg-story.mg-chat { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; }
+#microgpt .mg-msg { max-width: 88%; padding: .625rem .875rem; border-radius: 12px; }
+#microgpt .mg-msg p { font: 400 .975rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+#microgpt .mg-msg-role { display: block; margin-bottom: .2rem; font-size: .75rem; font-weight: 600; color: var(--soft); }
+#microgpt .mg-user { align-self: flex-end; background: var(--user-bg); border: 1px solid var(--line); border-bottom-right-radius: 4px; }
+#microgpt .mg-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+
 #microgpt .mg-forgot { margin-bottom: .75rem; }
 
 #microgpt label { display: block; margin: 0; padding: 0; font-weight: 600; color: var(--ink); text-align: left; }
@@ -73,6 +99,8 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-stats dt { font-size: .8125rem; font-weight: 400; color: var(--soft); }
 #microgpt .mg-stats dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 #microgpt summary { width: max-content; padding: .625rem 0; font-size: .875rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+#microgpt .mg-sys { margin: .5rem 0 .75rem; }
+#microgpt .mg-sys label { font-size: .875rem; font-weight: 500; margin-bottom: .25rem; }
 #microgpt .mg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem 1.5rem; margin: .5rem 0 1rem; }
 #microgpt .mg-fields label { font-size: .875rem; font-weight: 500; }
 #microgpt .mg-fields output { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -82,6 +110,7 @@ html[data-color-mode="dark"] #microgpt {
 @media (max-width: 34rem) {
   #microgpt { padding: 1rem; border-radius: 8px; }
   #microgpt .mg-row { flex-direction: column; }
+  #microgpt .mg-msg { max-width: 96%; }
 }
 @media (prefers-reduced-motion: reduce) {
   #microgpt .mg-window i { transition: none; }

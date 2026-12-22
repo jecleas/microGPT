@@ -1,14 +1,15 @@
 <!--
-  microGPT: a tiny language model that runs in this page.
+  microGPT: tiny language models that run entirely in this page.
 
   SETTINGS - the only part you need to edit
   =========================================
-  baseUrl   Where the model files are. Each file name is added to the end.
-            Leave it empty if the files sit next to this page.
-            If it has a query string, the name goes in before the "?".
-  fileUrls  Full addresses for single files, when they don't share one base, e.g.
-              "stories15m-layer-0.bin": "/some/address/123",
-            These win over baseUrl. Include the manifest file too.
+  baseUrl      Where the model files are. Each file name is added to the end.
+               Leave it empty if the files sit next to this page.
+               If it has a query string, the name goes in before the "?".
+  fileUrls     Full addresses for single files, when they don't share one base, e.g.
+                 "smollm2-135m-layer-0.bin": "/some/address/123",
+               These win over baseUrl. Include the manifest file too.
+  defaultModel Optional model id to load first (defaults to the first in the catalogue).
 -->
 <script>
 window.microgptSettings = {
@@ -23,6 +24,7 @@ window.microgptSettings = {
 #microgpt {
   --surface: #ffffff; --raised: #f3f4fb; --ink: #1e2240; --soft: #575d7c; --line: #cfd3e6;
   --control: #7d84a6; --accent: #3d3ba8; --on-accent: #ffffff; --alert: #a3212b; --alert-bg: #fdeeee;
+  --user-bg: #e8e9fa;
   box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 1.25rem;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
   font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left;
@@ -31,12 +33,14 @@ window.microgptSettings = {
   html:not([data-color-mode="light"]) #microgpt {
     --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
     --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+    --user-bg: #292e57;
     color-scheme: dark;
   }
 }
 html[data-color-mode="dark"] #microgpt {
   --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
   --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+  --user-bg: #292e57;
   color-scheme: dark;
 }
 #microgpt *, #microgpt *::before { box-sizing: border-box; }
@@ -44,9 +48,16 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt p, #microgpt dl, #microgpt dd, #microgpt dt, #microgpt form { margin: 0; padding: 0; color: inherit; }
 #microgpt .mg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-#microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+#microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem 1rem; margin-bottom: 1rem; }
+#microgpt .mg-head-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 #microgpt .mg-title { font: 700 1.5rem/1.2 Georgia, "Times New Roman", serif; }
 #microgpt .mg-sub, #microgpt .mg-hint, #microgpt .mg-foot, #microgpt .mg-notice, #microgpt .mg-forgot { font-size: .875rem; color: var(--soft); }
+
+#microgpt .mg-select {
+  font: 500 .875rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; padding: .5rem .75rem;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 8px; cursor: pointer;
+}
+#microgpt .mg-select:hover { background: var(--raised); }
 
 #microgpt button {
   font: 600 1rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; margin: 0; padding: .5rem 1rem;
@@ -55,7 +66,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt button:hover { filter: brightness(1.12); }
 #microgpt button.mg-quiet { color: var(--ink); background: transparent; border-color: var(--control); font-weight: 500; font-size: .875rem; }
 #microgpt button.mg-quiet:hover { background: var(--raised); filter: none; }
-#microgpt :is(button, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#microgpt :is(button, select, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 #microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
 #microgpt .mg-alert button { margin-top: .75rem; }
@@ -67,6 +78,7 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-house { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0; }
 #microgpt .mg-floor b { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 500; color: #cfcdf0; }
 #microgpt .mg-window { display: inline-block; position: relative; margin: 0 6px 6px 0; width: 34px; height: 46px; overflow: hidden; background: #11122d; border: 2px solid #6561a3; border-radius: 6px 6px 2px 2px; }
+#microgpt .mg-house-dense .mg-window { width: 18px; height: 24px; margin: 0 4px 4px 0; border-width: 1.5px; border-radius: 4px 4px 1px 1px; }
 #microgpt .mg-window i { position: absolute; inset: 0; background: #8c7a4a; transform: scaleY(0); transform-origin: bottom; transition: transform .2s; }
 #microgpt .mg-window.mg-lit { border-color: #ffe9a8; box-shadow: 0 0 14px #ffd76699; }
 #microgpt .mg-window.mg-lit i { background: #ffd766; }
@@ -74,11 +86,26 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-bar i { display: block; height: 100%; background: #ffd766; transform: scaleX(0); transform-origin: left; }
 #microgpt .mg-loading-bytes { margin-top: .5rem; font-size: .875rem; color: #dddcf5; font-variant-numeric: tabular-nums; }
 
+#microgpt .mg-starters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+#microgpt button.mg-chip {
+  min-height: 36px; padding: .375rem .75rem; font-size: .875rem; font-weight: 500;
+  color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: 999px;
+}
+#microgpt button.mg-chip:hover { border-color: var(--accent); filter: none; }
+
 #microgpt .mg-story { max-height: 28rem; overflow-y: auto; margin-bottom: 1rem; padding: 1rem 1.25rem; background: var(--raised); border-radius: 10px; }
 #microgpt .mg-story p { font: 400 1.125rem/1.65 Georgia, "Times New Roman", serif; max-width: 38em; white-space: pre-wrap; overflow-wrap: anywhere; }
 #microgpt .mg-story p + p { margin-top: .75rem; }
 #microgpt .mg-story .mg-you { padding-left: .75rem; color: var(--accent); border-left: 3px solid var(--accent); }
 #microgpt .mg-story .mg-end { font-style: italic; color: var(--soft); }
+
+#microgpt .mg-story.mg-chat { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; }
+#microgpt .mg-msg { max-width: 88%; padding: .625rem .875rem; border-radius: 12px; }
+#microgpt .mg-msg p { font: 400 .975rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+#microgpt .mg-msg-role { display: block; margin-bottom: .2rem; font-size: .75rem; font-weight: 600; color: var(--soft); }
+#microgpt .mg-user { align-self: flex-end; background: var(--user-bg); border: 1px solid var(--line); border-bottom-right-radius: 4px; }
+#microgpt .mg-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+
 #microgpt .mg-forgot { margin-bottom: .75rem; }
 
 #microgpt label { display: block; margin: 0; padding: 0; font-weight: 600; color: var(--ink); text-align: left; }
@@ -95,6 +122,8 @@ html[data-color-mode="dark"] #microgpt {
 #microgpt .mg-stats dt { font-size: .8125rem; font-weight: 400; color: var(--soft); }
 #microgpt .mg-stats dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 #microgpt summary { width: max-content; padding: .625rem 0; font-size: .875rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+#microgpt .mg-sys { margin: .5rem 0 .75rem; }
+#microgpt .mg-sys label { font-size: .875rem; font-weight: 500; margin-bottom: .25rem; }
 #microgpt .mg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem 1.5rem; margin: .5rem 0 1rem; }
 #microgpt .mg-fields label { font-size: .875rem; font-weight: 500; }
 #microgpt .mg-fields output { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -104,6 +133,7 @@ html[data-color-mode="dark"] #microgpt {
 @media (max-width: 34rem) {
   #microgpt { padding: 1rem; border-radius: 8px; }
   #microgpt .mg-row { flex-direction: column; }
+  #microgpt .mg-msg { max-width: 96%; }
 }
 @media (prefers-reduced-motion: reduce) {
   #microgpt .mg-window i { transition: none; }
@@ -113,10 +143,13 @@ html[data-color-mode="dark"] #microgpt {
 <div id="microgpt">
   <header class="mg-head">
     <div>
-      <p class="mg-title">Story buddy</p>
+      <p class="mg-title" data-mg="title">microGPT</p>
       <p class="mg-sub" data-mg="modelName"></p>
     </div>
-    <button type="button" class="mg-quiet" data-mg="newStory" hidden>New story</button>
+    <div class="mg-head-actions">
+      <select class="mg-select" data-mg="modelSelect" aria-label="Choose model" hidden></select>
+      <button type="button" class="mg-quiet" data-mg="newStory" hidden>New chat</button>
+    </div>
   </header>
 
   <div class="mg-alert" role="alert" data-mg="alert" hidden>
@@ -132,14 +165,20 @@ html[data-color-mode="dark"] #microgpt {
     <p class="mg-loading-bytes" data-mg="bytes"></p>
   </section>
 
-  <section class="mg-main" data-mg="main" aria-label="Story" hidden>
-    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="The story so far" hidden></div>
-    <p class="mg-forgot" data-mg="forgot" hidden>The story is longer than the model can remember, so it has forgotten the beginning.</p>
+  <section class="mg-main" data-mg="main" aria-label="Conversation" hidden>
+    <div class="mg-starters" data-mg="starters" hidden>
+      <button type="button" class="mg-chip" data-mg-prompt="Explain how rainbows form in three simple sentences.">How do rainbows form?</button>
+      <button type="button" class="mg-chip" data-mg-prompt="Write a short haiku about coding late at night.">Haiku about coding</button>
+      <button type="button" class="mg-chip" data-mg-prompt="Give me 3 practical tips for staying focused while reading.">3 tips for focus</button>
+    </div>
+
+    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="Conversation" hidden></div>
+    <p class="mg-forgot" data-mg="forgot" hidden>This conversation is longer than the model can remember, so earlier messages were trimmed.</p>
 
     <form data-mg="form">
       <label for="microgpt-input" data-mg="label"></label>
       <div class="mg-row">
-        <textarea id="microgpt-input" rows="2" maxlength="300" data-mg="input" aria-describedby="microgpt-hint"></textarea>
+        <textarea id="microgpt-input" rows="2" maxlength="4000" data-mg="input" aria-describedby="microgpt-hint"></textarea>
         <button type="submit" class="mg-go" data-mg="go"></button>
       </div>
       <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
@@ -150,26 +189,30 @@ html[data-color-mode="dark"] #microgpt {
       <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
       <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
       <div><dt>Model size</dt><dd data-mg="params"></dd></div>
-      <div><dt>Story memory</dt><dd data-mg="context"></dd></div>
+      <div><dt data-mg="contextLabel">Memory</dt><dd data-mg="context"></dd></div>
     </dl>
 
     <details class="mg-settings">
-      <summary>Writing settings</summary>
+      <summary>Settings</summary>
+      <div class="mg-sys" data-mg="systemBox" hidden>
+        <label for="microgpt-sys">System prompt</label>
+        <textarea id="microgpt-sys" rows="2" maxlength="1000" data-mg="systemPrompt"></textarea>
+      </div>
       <div class="mg-fields">
         <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
-          <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
+          <input type="range" min="0" max="1.5" step="0.1" value="0.7" data-mg="temperature"></label>
         <label>Word choice (top-p) <output data-mg="topPOut"></output>
           <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
         <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
           <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
-        <label>Seed (same number, same story)
+        <label>Seed (same number, same reply)
           <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
       </div>
       <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
     </details>
   </section>
 
-  <p class="mg-foot">This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.</p>
+  <p class="mg-foot" data-mg="foot">Runs locally in your browser with no server. Small models can make mistakes. Nothing you write leaves this page.</p>
 </div>
 
 <script>
@@ -245,12 +288,29 @@ class Sampler {
   }
 }
 
-// Llama-style model on the CPU, driven entirely by the manifest's config:
-// RMSNorm, rotary positions, grouped-query attention, SwiGLU, key/value cache.
+// Llama/Qwen2-style model on the CPU, driven entirely by the manifest's config:
+// RMSNorm, rotary positions (pairs or half), grouped-query attention with optional
+// Q/K/V biases, SwiGLU, key/value cache, and q4/q8/f32 weights.
 
-// out = w * x. Rows are int8 with one scale each, or float32.
+// out = w * x. Rows are group-32 int4, per-row int8, or float32.
 function matvec(out, w, x) {
   const { rows, cols, data, scale } = w;
+  if (w.dtype === "q4") {
+    const groups = w.groups;
+    for (let r = 0, p = 0, s = 0; r < rows; r++) {
+      let sum = 0;
+      for (let g = 0, i = 0; g < groups; g++, s++) {
+        let gsum = 0;
+        for (let k = 0; k < 16; k++, p++) {
+          const byte = data[p];
+          gsum += ((byte & 15) - 8) * x[i++] + ((byte >> 4) - 8) * x[i++];
+        }
+        sum += gsum * scale[s];
+      }
+      out[r] = sum;
+    }
+    return;
+  }
   const tail = cols - (cols % 4);
   for (let r = 0, p = 0; r < rows; r++) {
     let a = 0, b = 0, c = 0, d = 0, i = 0;
@@ -275,7 +335,9 @@ function rmsNorm(out, x, weight, eps) {
 
 class LlamaCPU {
   constructor(config, tensors, context = config.context) {
-    if (config.rope_layout !== "pairs") throw new Error("Unsupported rope_layout: " + config.rope_layout);
+    if (config.rope_layout !== "pairs" && config.rope_layout !== "half") {
+      throw new Error("Unsupported rope_layout: " + config.rope_layout);
+    }
     const c = (this.config = config);
     this.context = Math.min(context, c.context);
     this.headDim = c.dim / c.n_heads;
@@ -286,9 +348,11 @@ class LlamaCPU {
     this.layers = [];
     for (let i = 0; i < c.n_layers; i++) {
       const get = (name) => tensors[`layers.${i}.${name}`];
+      const opt = (name) => (get(name) ? get(name).data : null);
       this.layers.push({
         attnNorm: get("attn_norm").data, ffnNorm: get("ffn_norm").data,
         wq: get("wq"), wk: get("wk"), wv: get("wv"), wo: get("wo"),
+        bq: opt("bq"), bk: opt("bk"), bv: opt("bv"),
         w1: get("w1"), w2: get("w2"), w3: get("w3"),
         keys: new Float32Array(this.context * this.kvDim),
         values: new Float32Array(this.context * this.kvDim),
@@ -316,9 +380,23 @@ class LlamaCPU {
     }
   }
 
-  // Rotate adjacent pairs in every head of vec, starting at `start`.
+  // Rotate every head of vec starting at `start`, using either adjacent pairs
+  // (llama2.c) or split halves (HuggingFace Llama / Qwen2).
   rotate(vec, start, length, pos) {
-    const half = this.headDim / 2;
+    const { headDim } = this;
+    const half = headDim / 2;
+    if (this.config.rope_layout === "half") {
+      for (let h = 0; h < length; h += headDim) {
+        for (let i = 0; i < half; i++) {
+          const f = pos * half + i;
+          const a = vec[start + h + i];
+          const b = vec[start + h + half + i];
+          vec[start + h + i] = a * this.cos[f] - b * this.sin[f];
+          vec[start + h + half + i] = a * this.sin[f] + b * this.cos[f];
+        }
+      }
+      return;
+    }
     for (let i = 0; i < length; i += 2) {
       const f = pos * half + ((i / 2) % half);
       const a = vec[start + i], b = vec[start + i + 1];
@@ -335,6 +413,9 @@ class LlamaCPU {
     matvec(q, layer.wq, this.normed);
     matvec(keys.subarray(at, at + kvDim), layer.wk, this.normed);
     matvec(values.subarray(at, at + kvDim), layer.wv, this.normed);
+    if (layer.bq) for (let i = 0; i < q.length; i++) q[i] += layer.bq[i];
+    if (layer.bk) for (let i = 0; i < kvDim; i++) keys[at + i] += layer.bk[i];
+    if (layer.bv) for (let i = 0; i < kvDim; i++) values[at + i] += layer.bv[i];
     this.rotate(q, 0, q.length, pos);
     this.rotate(keys, at, kvDim, pos);
 
@@ -381,8 +462,22 @@ class LlamaCPU {
     const { x, normed, delta, embed } = this;
     if (pos < 0 || pos >= this.context) throw new RangeError(`Position ${pos} is outside the context`);
     if (!(token >= 0 && token < vocab_size)) throw new RangeError(`Bad token ${token}`);
-    const scale = embed.scale ? embed.scale[token] : 1;
-    for (let i = 0; i < dim; i++) x[i] = embed.data[token * dim + i] * scale;
+    if (embed.dtype === "q4") {
+      const groups = embed.groups;
+      let p = token * (dim >> 1);
+      let s = token * groups;
+      for (let g = 0, i = 0; g < groups; g++, s++) {
+        const sc = embed.scale[s];
+        for (let k = 0; k < 16; k++, p++) {
+          const byte = embed.data[p];
+          x[i++] = ((byte & 15) - 8) * sc;
+          x[i++] = ((byte >> 4) - 8) * sc;
+        }
+      }
+    } else {
+      const scale = embed.scale ? embed.scale[token] : 1;
+      for (let i = 0; i < dim; i++) x[i] = embed.data[token * dim + i] * scale;
+    }
 
     for (const layer of this.layers) {
       rmsNorm(normed, x, layer.attnNorm, norm_eps);
@@ -401,6 +496,15 @@ class LlamaCPU {
 
 // Turns the manifest's list of tensor parts into typed arrays, one file at a time.
 
+function f16ToF32(h) {
+  const s = (h >> 15) ? -1 : 1;
+  const e = (h >> 10) & 31;
+  const m = h & 1023;
+  if (e === 0) return s * Math.pow(2, -14) * (m / 1024);
+  if (e === 31) return m ? NaN : s * Infinity;
+  return s * Math.pow(2, e - 15) * (1 + m / 1024);
+}
+
 class Weights {
   constructor(manifest) {
     this.tensors = {};
@@ -408,12 +512,23 @@ class Weights {
     for (const t of manifest.tensors) {
       const rows = t.shape[0];
       const cols = t.shape.length > 1 ? t.shape[1] : 1;
-      const q8 = t.dtype === "q8";
-      this.tensors[t.name] = {
-        rows, cols, q8,
-        data: q8 ? new Int8Array(rows * cols) : new Float32Array(rows * cols),
-        scale: q8 ? new Float32Array(rows) : null,
-      };
+      const dtype = t.dtype;
+      if (dtype === "q4") {
+        const groupSize = t.group_size || 32;
+        const groups = cols / groupSize;
+        this.tensors[t.name] = {
+          rows, cols, dtype, q8: false, groupSize, groups,
+          data: new Uint8Array(rows * (cols >> 1)),
+          scale: new Float32Array(rows * groups),
+        };
+      } else {
+        const q8 = dtype === "q8";
+        this.tensors[t.name] = {
+          rows, cols, dtype, q8,
+          data: q8 ? new Int8Array(rows * cols) : new Float32Array(rows * cols),
+          scale: q8 ? new Float32Array(rows) : null,
+        };
+      }
       for (const part of t.parts) {
         if (!this.byFile.has(part.file)) this.byFile.set(part.file, []);
         this.byFile.get(part.file).push({ name: t.name, part });
@@ -429,10 +544,19 @@ class Weights {
     for (const { name, part } of parts) {
       const t = this.tensors[name];
       const [a, b] = part.rows;
-      const n = (b - a) * t.cols;
-      const View = t.q8 ? Int8Array : Float32Array;
-      t.data.set(new View(buffer, part.offset, n), a * t.cols);
-      if (t.q8) t.scale.set(new Float32Array(buffer, part.scale_offset, b - a), a);
+      const rowCount = b - a;
+      if (t.dtype === "q4") {
+        const halfCols = t.cols >> 1;
+        t.data.set(new Uint8Array(buffer, part.offset, rowCount * halfCols), a * halfCols);
+        const sc16 = new Uint16Array(buffer, part.scale_offset, rowCount * t.groups);
+        const outBase = a * t.groups;
+        for (let i = 0; i < sc16.length; i++) t.scale[outBase + i] = f16ToF32(sc16[i]);
+      } else {
+        const n = rowCount * t.cols;
+        const View = t.q8 ? Int8Array : Float32Array;
+        t.data.set(new View(buffer, part.offset, n), a * t.cols);
+        if (t.q8) t.scale.set(new Float32Array(buffer, part.scale_offset, rowCount), a);
+      }
     }
     this.missing.delete(file);
   }
@@ -509,6 +633,163 @@ class Llama2cTokenizer {
       previous = token;
       return text;
     };
+  }
+}
+
+// Byte-level BPE tokenizer for HuggingFace models (SmolLM2, Qwen2.5).
+// Reads the compact MBPE binary file built by scripts/convert.py.
+
+const BPE_STRIDE = 262144;
+const BPE_DIGITS_RE = /\p{Nd}|[^\p{Nd}]+/gu;
+const BPE_GPT2_RE = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
+const BPE_QWEN2_RE = /(?:'(?:[sStTmMdD]|[rR][eE]|[vV][eE]|[lL][lL])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)/gu;
+
+class BpeTokenizer {
+  constructor(buffer, meta = {}) {
+    const view = new DataView(buffer);
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] !== 0x4d || bytes[1] !== 0x42 || bytes[2] !== 0x50 || bytes[3] !== 0x45) {
+      throw new Error("Bad BPE tokenizer header");
+    }
+    const vocabCount = view.getUint32(4, true);
+    const mergeCount = view.getUint32(8, true);
+    const specialCount = view.getUint32(12, true);
+    let at = 16;
+
+    this.vocab = new Array(vocabCount);
+    for (let id = 0; id < vocabCount; id++) {
+      const len = view.getUint16(at, true);
+      at += 2;
+      this.vocab[id] = bytes.slice(at, at + len);
+      at += len;
+    }
+
+    this.merges = new Map();
+    for (let rank = 0; rank < mergeCount; rank++) {
+      const a = view.getUint32(at, true);
+      const b = view.getUint32(at + 4, true);
+      const out = view.getUint32(at + 8, true);
+      at += 12;
+      this.merges.set(a * BPE_STRIDE + b, rank * BPE_STRIDE + out);
+    }
+
+    const utf8Dec = new TextDecoder();
+    this.specials = [];
+    const specialIds = new Set();
+    for (let i = 0; i < specialCount; i++) {
+      const id = view.getUint32(at, true);
+      const len = view.getUint16(at + 4, true);
+      const special = bytes[at + 6] === 1;
+      at += 7;
+      const text = utf8Dec.decode(bytes.subarray(at, at + len));
+      at += len;
+      this.specials.push({ id, text, special });
+      specialIds.add(id);
+    }
+    if (at !== buffer.byteLength) throw new Error("Tokenizer file has unexpected trailing bytes");
+
+    this.byteId = new Int32Array(256).fill(-1);
+    for (let id = 0; id < vocabCount; id++) {
+      if (!specialIds.has(id) && this.vocab[id].length === 1 && this.byteId[this.vocab[id][0]] < 0) {
+        this.byteId[this.vocab[id][0]] = id;
+      }
+    }
+    this.normalizer = meta.normalizer || null;
+    this.preTokenizer = meta.pre_tokenizer || "qwen2";
+    this.utf8 = new TextEncoder();
+  }
+
+  preTokenize(text) {
+    if (this.normalizer === "nfc") text = text.normalize("NFC");
+    if (this.preTokenizer === "gpt2_digits") {
+      const out = [];
+      for (const piece of text.match(BPE_DIGITS_RE) || []) {
+        const sub = piece.match(BPE_GPT2_RE);
+        if (sub) for (const s of sub) out.push(s);
+      }
+      return out;
+    }
+    return text.match(BPE_QWEN2_RE) || [];
+  }
+
+  encodeChunk(chunk) {
+    const raw = this.utf8.encode(chunk);
+    const ids = [];
+    for (let i = 0; i < raw.length; i++) {
+      const id = this.byteId[raw[i]];
+      if (id >= 0) ids.push(id);
+    }
+    while (ids.length > 1) {
+      let bestRank = Infinity;
+      let bestOut = -1;
+      let bestAt = -1;
+      for (let i = 0; i + 1 < ids.length; i++) {
+        const entry = this.merges.get(ids[i] * BPE_STRIDE + ids[i + 1]);
+        if (entry !== undefined) {
+          const rank = Math.floor(entry / BPE_STRIDE);
+          if (rank < bestRank) {
+            bestRank = rank;
+            bestOut = entry % BPE_STRIDE;
+            bestAt = i;
+          }
+        }
+      }
+      if (bestAt < 0) break;
+      const a = ids[bestAt], b = ids[bestAt + 1];
+      let w = 0;
+      for (let r = 0; r < ids.length; r++) {
+        if (r + 1 < ids.length && ids[r] === a && ids[r + 1] === b) {
+          ids[w++] = bestOut;
+          r++;
+        } else {
+          ids[w++] = ids[r];
+        }
+      }
+      ids.length = w;
+    }
+    return ids;
+  }
+
+  encodePlain(text) {
+    const out = [];
+    for (const chunk of this.preTokenize(text)) {
+      const ids = this.encodeChunk(chunk);
+      for (let i = 0; i < ids.length; i++) out.push(ids[i]);
+    }
+    return out;
+  }
+
+  encode(text, allowSpecial = false) {
+    if (!text) return [];
+    if (!allowSpecial || !this.specials.length) return this.encodePlain(text);
+    const out = [];
+    let pos = 0;
+    while (pos < text.length) {
+      let bestAt = -1;
+      let bestSpec = null;
+      for (const s of this.specials) {
+        const idx = text.indexOf(s.text, pos);
+        if (idx >= 0 && (bestAt < 0 || idx < bestAt || (idx === bestAt && s.text.length > bestSpec.text.length))) {
+          bestAt = idx;
+          bestSpec = s;
+        }
+      }
+      if (bestAt < 0) {
+        for (const id of this.encodePlain(text.slice(pos))) out.push(id);
+        break;
+      }
+      if (bestAt > pos) {
+        for (const id of this.encodePlain(text.slice(pos, bestAt))) out.push(id);
+      }
+      out.push(bestSpec.id);
+      pos = bestAt + bestSpec.text.length;
+    }
+    return out;
+  }
+
+  streamDecoder() {
+    const decoder = new TextDecoder();
+    return (token) => decoder.decode(this.vocab[token] || new Uint8Array(0), { stream: true });
   }
 }
 
@@ -593,10 +874,79 @@ const storyFormat = {
   },
 };
 
+// ChatML prompt builder for instruction-tuned chat models (SmolLM2, Qwen2.5).
+
+const CHAT_MAX_NEW = 512;
+
+const chatFormat = {
+  maxNew: CHAT_MAX_NEW,
+
+  // turns: [{role: "user" | "assistant" | "model", text}].
+  // Keeps the system message and the newest turns that fit in context.
+  buildPrompt(tokenizer, turns, context, systemPrompt) {
+    const { im_start, im_end, eos, stop_ids, system_prompt } = this.ids;
+    const nl = tokenizer.encode("\n", false);
+    const pack = (role, content) => [
+      im_start,
+      ...tokenizer.encode(`${role}\n${content}`, false),
+      im_end,
+      ...nl,
+    ];
+
+    const sysText = (systemPrompt !== undefined && systemPrompt !== null ? systemPrompt : system_prompt) || "";
+    const sys = sysText.trim() ? pack("system", sysText.trim()) : [];
+    const genPrefix = [im_start, ...tokenizer.encode("assistant\n", false)];
+    const reserve = Math.min(256, Math.floor(context / 4));
+    const room = Math.max(32, context - reserve - sys.length - genPrefix.length);
+
+    const blocks = turns.map((turn) => {
+      const role = turn.role === "user" ? "user" : "assistant";
+      return pack(role, turn.text);
+    });
+
+    let kept = [];
+    let used = 0;
+    let dropped = 0;
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i];
+      if (used + b.length <= room) {
+        kept.unshift(b);
+        used += b.length;
+      } else if (!kept.length) {
+        // Latest message alone is longer than the window: keep its tail inside ChatML framing.
+        const head = [im_start, ...tokenizer.encode("user\n", false)];
+        const tail = [im_end, ...nl];
+        const inner = Math.max(8, room - head.length - tail.length);
+        const body = b.slice(head.length, b.length - tail.length);
+        dropped += Math.max(0, body.length - inner);
+        kept.unshift([...head, ...body.slice(-inner), ...tail]);
+        used += head.length + Math.min(body.length, inner) + tail.length;
+        for (let j = 0; j < i; j++) dropped += blocks[j].length;
+        break;
+      } else {
+        for (let j = 0; j <= i; j++) dropped += blocks[j].length;
+        break;
+      }
+    }
+
+    const tokens = [...sys];
+    for (const b of kept) for (let i = 0; i < b.length; i++) tokens.push(b[i]);
+    for (let i = 0; i < genPrefix.length; i++) tokens.push(genPrefix[i]);
+
+    const stopIds = stop_ids && stop_ids.length ? stop_ids : [im_end, eos].filter((x) => x !== undefined && x !== null);
+    return { tokens, dropped, stopIds };
+  },
+
+  shouldStop() {
+    return false;
+  },
+};
+
 // Runs a model and answers messages. The same code runs inside a Web Worker or, if
 // workers are blocked, on the main thread.
 
 const PENALTY_WINDOW = 64;
+const MAX_RUNTIME_CONTEXT = 2048;
 
 // Let other events (such as Stop) run. Unlike setTimeout, this is not slowed down.
 function pause() {
@@ -614,14 +964,19 @@ function createHost(send) {
 
   function finishLoading() {
     if (!tokenizer || weights.missing.size) return;
-    model = new LlamaCPU(manifest.config, weights.tensors);
+    model = new LlamaCPU(manifest.config, weights.tensors, Math.min(manifest.config.context, MAX_RUNTIME_CONTEXT));
     weights = null;
-    send({ type: "ready", context: model.context });
+    send({
+      type: "ready",
+      context: model.context,
+      chatTemplate: manifest.chat_template,
+      systemPrompt: (manifest.tokenizer && manifest.tokenizer.system_prompt) || "",
+    });
   }
 
   async function generate({ turns, options }) {
     const mine = ++run;
-    const prompt = format.buildPrompt(tokenizer, turns, model.context);
+    const prompt = format.buildPrompt(tokenizer, turns, model.context, options && options.systemPrompt);
     const all = prompt.tokens;
     const promptLength = all.length;
     const generated = [];
@@ -643,9 +998,12 @@ function createHost(send) {
       logits = model.forward(token, cached.length, wantLogits);
       cached.push(token);
     };
+    const toPrefill = promptLength - shared;
+    const reportPrefill = manifest.config.dim >= 512 && toPrefill > 4;
     for (let i = shared; i < promptLength; i++) {
       if (run !== mine) return finish("stopped");
       feed(all[i], i === promptLength - 1);
+      if (reportPrefill) send({ type: "prefill", done: i - shared + 1, total: toPrefill });
       await pause();
     }
 
@@ -671,15 +1029,22 @@ function createHost(send) {
   const handlers = {
     load(message) {
       manifest = message.manifest;
-      if (manifest.format !== 1 || manifest.architecture !== "llama" || manifest.chat_template !== "story") {
+      if (manifest.format !== 1 || manifest.architecture !== "llama" ||
+          (manifest.chat_template !== "story" && manifest.chat_template !== "chatml")) {
         throw new Error("This page is too old for these model files.");
       }
       weights = new Weights(manifest);
-      format = { ...storyFormat, ids: manifest.tokenizer };
+      const base = manifest.chat_template === "chatml" ? chatFormat : storyFormat;
+      format = { ...base, ids: manifest.tokenizer };
     },
     file({ file, buffer }) {
-      if (file === manifest.tokenizer.file) tokenizer = new Llama2cTokenizer(buffer, manifest.config.vocab_size);
-      else weights.place(file, buffer);
+      if (file === manifest.tokenizer.file) {
+        tokenizer = manifest.tokenizer.type === "bpe"
+          ? new BpeTokenizer(buffer, manifest.tokenizer)
+          : new Llama2cTokenizer(buffer, manifest.config.vocab_size);
+      } else {
+        weights.place(file, buffer);
+      }
       send({ type: "placed", file });
       finishLoading();
     },
@@ -1006,7 +1371,7 @@ function startWorker(engineModule) {
   });
 }
 
-// The page: loads the model, then takes turns telling a story.
+// The page: loads the selected model, then runs chat or turn-taking storytelling.
 
 function megabytes(n) {
   return (n / 1e6).toFixed(1);
@@ -1016,7 +1381,9 @@ function startApp(root, catalogue, settings) {
   const parts = {};
   for (const el of root.querySelectorAll("[data-mg]")) parts[el.dataset.mg] = el;
   const { storyOpening, storyLine } = engineModule();
-  const info = catalogue[0];
+  const initial = (settings.defaultModel && catalogue.find((m) => m.id === settings.defaultModel)) || catalogue[0];
+  let info = initial;
+
   const cache = new PieceCache((why) => {
     parts.notice.textContent = why === "full"
       ? "Your browser's storage is full, so the model will be downloaded again next time."
@@ -1030,8 +1397,72 @@ function startApp(root, catalogue, settings) {
   let turns = []; // {role: "user" | "model", text, tokens?}
   let ended = false;
   let busy = false;
-  let live = null; // paragraph the model is writing into
+  let prefillNote = "";
+  let live = null; // element the model is writing into
   let context = 0;
+  let loadSeq = 0;
+
+  const isChat = () => ((manifest && manifest.chat_template) || info.chatTemplate) === "chatml";
+
+  // ---- Model switcher ----
+
+  if (catalogue.length > 1) {
+    parts.modelSelect.hidden = false;
+    for (const entry of catalogue) {
+      const mode = entry.chatTemplate === "chatml" ? "Chat" : "Story";
+      const opt = document.createElement("option");
+      opt.value = entry.id;
+      opt.textContent = `${entry.name} (${mode}, ${megabytes(entry.bytes)} MB)`;
+      parts.modelSelect.append(opt);
+    }
+    parts.modelSelect.value = info.id;
+    parts.modelSelect.addEventListener("change", () => {
+      const next = catalogue.find((m) => m.id === parts.modelSelect.value);
+      if (next && next.id !== info.id) switchModel(next);
+    });
+  }
+
+  function applyModelMeta() {
+    const chat = isChat();
+    parts.title.textContent = chat ? "microGPT" : "Story buddy";
+    parts.modelName.textContent = catalogue.length > 1
+      ? `${info.name} - ${chat ? "local chat" : "local storytelling"}`
+      : info.name;
+    parts.params.textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters`;
+    parts.contextLabel.textContent = chat ? "Context" : "Story memory";
+    parts.input.maxLength = chat ? 4000 : 300;
+    parts.story.classList.toggle("mg-chat", chat);
+    parts.systemBox.hidden = !chat;
+    parts.foot.textContent = chat
+      ? "Runs locally in your browser with no server. Small models can make mistakes. Nothing you write leaves this page."
+      : "This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.";
+    parts.forgot.textContent = chat
+      ? "This conversation is longer than the model can remember, so earlier messages were trimmed."
+      : "The story is longer than the model can remember, so it has forgotten the beginning.";
+  }
+
+  function switchModel(next) {
+    loadSeq++;
+    if (engine) engine.close();
+    engine = null;
+    manifest = null;
+    placed = new Set();
+    busy = false;
+    prefillNote = "";
+    live = null;
+    resetWhenDone = false;
+    turns = [];
+    ended = false;
+    context = 0;
+    parts.story.textContent = "";
+    parts.live.textContent = "";
+    parts.story.hidden = true;
+    parts.forgot.hidden = true;
+    parts.speed.textContent = "Not started";
+    info = next;
+    applyModelMeta();
+    load();
+  }
 
   // ---- Loading ----
 
@@ -1040,12 +1471,15 @@ function startApp(root, catalogue, settings) {
   function drawHouse() {
     windows.clear();
     parts.house.textContent = "";
+    parts.house.classList.toggle("mg-house-dense", manifest.files.length > 20);
     const floors = [["Vocabulary", "embed"], ["Tokenizer", "tokenizer"], ["Layers", "layer"]];
     for (const [title, kind] of floors) {
+      const list = manifest.files.filter((f) => f.kind === kind);
+      if (!list.length) continue;
       const floor = document.createElement("div");
       floor.className = "mg-floor";
       floor.append(Object.assign(document.createElement("b"), { textContent: title }));
-      for (const file of manifest.files.filter((f) => f.kind === kind)) {
+      for (const file of list) {
         const el = document.createElement("span");
         el.className = "mg-window";
         const fill = document.createElement("i");
@@ -1059,11 +1493,12 @@ function startApp(root, catalogue, settings) {
 
   function showProgress(file, bytes) {
     const w = windows.get(file.name);
+    if (!w) return;
     w.bytes = bytes;
     w.fill.style.transform = `scaleY(${bytes / file.size})`;
     let sum = 0;
     for (const { bytes: n } of windows.values()) sum += n;
-    const share = sum / info.bytes;
+    const share = Math.min(1, sum / info.bytes);
     parts.bar.firstElementChild.style.transform = `scaleX(${share})`;
     parts.bar.setAttribute("aria-valuenow", Math.round(share * 100));
     parts.bytes.textContent = `${megabytes(sum)} of ${megabytes(info.bytes)} MB`;
@@ -1075,41 +1510,62 @@ function startApp(root, catalogue, settings) {
   }
 
   async function load() {
+    const mine = ++loadSeq;
     parts.alert.hidden = true;
     parts.main.hidden = true;
     parts.loading.hidden = false;
-    parts.loadingTitle.textContent = "Putting the model together, one piece at a time";
+    parts.bar.firstElementChild.style.transform = "scaleX(0)";
+    parts.bar.setAttribute("aria-valuenow", 0);
+    parts.bytes.textContent = `0.0 of ${megabytes(info.bytes)} MB`;
+    parts.loadingTitle.textContent = catalogue.length > 1
+      ? `Loading ${info.name}, one piece at a time`
+      : "Putting the model together, one piece at a time";
     try {
       if (!cache.db && !cache.failed) await cache.open();
+      if (mine !== loadSeq) return;
       const options = { model: info.id, settings, cache };
       if (!manifest) {
         const buffer = await loadPiece(info.manifest, options);
+        if (mine !== loadSeq) return;
         manifest = JSON.parse(new TextDecoder().decode(buffer));
+        applyModelMeta();
         drawHouse();
       }
       if (!engine) {
-        engine = await startEngine(engineModule, onMessage);
+        let created;
+        created = await startEngine(engineModule, (message) => {
+          if (engine === created) onMessage(message);
+        });
+        if (mine !== loadSeq) {
+          created.close();
+          return;
+        }
+        engine = created;
         placed = new Set();
         engine.post({ type: "load", manifest });
       }
-      const target = engine; // a crash and retry can replace it while files are arriving
+      const target = engine; // a crash or switch can replace it while files are arriving
       const missing = manifest.files.filter((f) => !placed.has(f.name));
-      await loadPieces(missing, options, showProgress, (file, buffer) => {
-        if (engine === target) engine.post({ type: "file", file: file.name, buffer }, [buffer]);
+      await loadPieces(missing, options, (file, bytes) => {
+        if (mine === loadSeq) showProgress(file, bytes);
+      }, (file, buffer) => {
+        if (mine === loadSeq && engine === target) engine.post({ type: "file", file: file.name, buffer }, [buffer]);
       });
+      if (mine !== loadSeq) return;
       await cache.prune(info.id, new Set([info.manifest, ...manifest.files].map((f) => f.sha256)));
     } catch (error) {
+      if (mine !== loadSeq) return;
       parts.loadingTitle.textContent = "The model isn't complete yet";
       showError(error.message);
     }
   }
 
-  // Start over after the engine itself failed. The story so far is kept.
+  // Start over after the engine itself failed. The conversation so far is kept.
   function crash(message) {
     if (engine) engine.close();
     engine = null;
     manifest = null;
-    if (busy) finishTurn({ reason: "stopped", text: live.textContent, tokens: null });
+    if (busy) finishTurn({ reason: "stopped", text: live ? live.textContent : "", tokens: null });
     showError(message);
   }
 
@@ -1122,20 +1578,30 @@ function startApp(root, catalogue, settings) {
     }
     if (message.type === "placed") {
       placed.add(message.file);
-      windows.get(message.file).el.classList.add("mg-lit");
+      const w = windows.get(message.file);
+      if (w) w.el.classList.add("mg-lit");
     } else if (message.type === "ready") {
       context = message.context;
+      if (isChat() && message.systemPrompt) parts.systemPrompt.value = message.systemPrompt;
       parts.loading.hidden = true;
       parts.main.hidden = false;
       parts.backend.textContent = engine.threaded ? "CPU (background)" : "CPU (this page)";
       showContext(0);
       refresh();
+    } else if (message.type === "prefill") {
+      prefillNote = `Reading prompt (${message.done}/${message.total})\u2026`;
+      parts.hint.textContent = prefillNote;
     } else if (message.type === "token") {
+      if (prefillNote) {
+        prefillNote = "";
+        parts.hint.textContent = isChat() ? "Replying\u2026" : "Writing\u2026";
+      }
       if (!live.textContent) message.text = message.text.trimStart();
       scrollAfter(() => live.append(message.text));
       if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
       showContext(message.used);
     } else if (message.type === "done") {
+      prefillNote = "";
       if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
       showContext(message.used);
       parts.forgot.hidden = !message.dropped;
@@ -1149,7 +1615,7 @@ function startApp(root, catalogue, settings) {
     parts.context.textContent = `${used} of ${context} tokens`;
   }
 
-  // ---- The story ----
+  // ---- Conversation / Story ----
 
   // Keep the newest text in view, unless the reader has scrolled up.
   function scrollAfter(change) {
@@ -1170,49 +1636,77 @@ function startApp(root, catalogue, settings) {
     return p;
   }
 
-  function takeTurn() {
-    const text = parts.input.value.trim();
-    if (!turns.length && !text) {
+  function addChatBubble(role, text) {
+    const box = document.createElement("div");
+    box.className = `mg-msg ${role === "user" ? "mg-user" : "mg-assistant"}`;
+    const who = document.createElement("span");
+    who.className = "mg-msg-role";
+    who.textContent = role === "user" ? "You" : info.name;
+    const p = document.createElement("p");
+    p.append(text);
+    box.append(who, p);
+    parts.story.append(box);
+    return p;
+  }
+
+  function takeTurn(overrideText = null) {
+    const text = (overrideText !== null ? overrideText : parts.input.value).trim();
+    const chat = isChat();
+    if (chat && !text) {
+      parts.hint.textContent = "Type a message first.";
+      parts.input.focus();
+      return;
+    }
+    if (!chat && !turns.length && !text) {
       parts.hint.textContent = "Type an idea first.";
       parts.input.focus();
       return;
     }
     parts.story.hidden = false;
     scrollAfter(() => {
-      for (const end of parts.story.querySelectorAll(".mg-end")) end.remove(); // it wasn't the end
-      if (text) {
-        const line = turns.length ? storyLine(text) : storyOpening(text);
-        turns.push({ role: "user", text: line });
-        addParagraph("mg-you", line);
+      if (chat) {
+        turns.push({ role: "user", text });
+        addChatBubble("user", text);
+        live = addChatBubble("assistant", "");
+      } else {
+        for (const end of parts.story.querySelectorAll(".mg-end")) end.remove(); // it wasn't the end
+        if (text) {
+          const line = turns.length ? storyLine(text) : storyOpening(text);
+          turns.push({ role: "user", text: line });
+          addParagraph("mg-you", line);
+        }
+        live = addParagraph("mg-model", "");
       }
-      live = addParagraph("mg-model", "");
     });
     parts.story.scrollTop = parts.story.scrollHeight;
     parts.input.value = "";
     busy = true;
+    prefillNote = "";
     ended = false;
     refresh();
     const seed = parts.seed.value === "" ? null : Number(parts.seed.value);
     engine.post({
       type: "generate",
-      turns: turns.map(({ text, tokens }) => ({ text, tokens })),
+      turns: turns.map(({ role, text: body, tokens }) => ({ role, text: body, tokens })),
       options: {
         temperature: Number(parts.temperature.value),
         topP: Number(parts.topP.value),
         repetitionPenalty: Number(parts.penalty.value),
         seed,
+        systemPrompt: chat ? parts.systemPrompt.value : undefined,
       },
     });
   }
 
   function finishTurn({ reason, text, tokens }) {
     busy = false;
-    ended = reason === "end";
+    const chat = isChat();
+    ended = !chat && reason === "end";
     if (text.trim()) {
-      turns.push({ role: "model", text, tokens });
+      turns.push({ role: "model", text: chat ? text.trim() : text, tokens });
       parts.live.textContent = text;
-    } else {
-      live.remove();
+    } else if (live) {
+      (chat ? live.parentElement : live).remove();
     }
     live = null;
     if (ended) scrollAfter(() => addParagraph("mg-end", "The end."));
@@ -1241,9 +1735,20 @@ function startApp(root, catalogue, settings) {
 
   // Set every label from the current state.
   function refresh() {
+    const chat = isChat();
     const started = turns.length > 0;
     const typed = parts.input.value.trim() !== "";
     parts.newStory.hidden = !started;
+    parts.newStory.textContent = chat ? "New chat" : "New story";
+    parts.starters.hidden = !chat || started;
+    if (chat) {
+      parts.label.textContent = "Message";
+      parts.input.placeholder = "Ask anything\u2026";
+      parts.go.textContent = busy ? "Stop" : "Send";
+      parts.hint.textContent = busy ? (prefillNote || "Replying\u2026")
+        : "Press Enter to send, Shift+Enter for a new line.";
+      return;
+    }
     parts.label.textContent = started ? "What happens next?" : "What should the story be about?";
     parts.input.placeholder = started ? "Add a line, or leave this empty and let the model carry on" : "";
     parts.go.textContent = busy ? "Stop" : !started ? "Start the story" : typed ? "Add my line" : "Keep going";
@@ -1267,6 +1772,11 @@ function startApp(root, catalogue, settings) {
     event.preventDefault();
     if (!busy) takeTurn();
   });
+  parts.systemPrompt.addEventListener("keydown", (event) => event.stopPropagation());
+  parts.starters.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-mg-prompt]");
+    if (btn && !busy) takeTurn(btn.dataset.mgPrompt);
+  });
   parts.newStory.addEventListener("click", newStory);
   parts.retry.addEventListener("click", load);
   parts.clearCache.addEventListener("click", async () => {
@@ -1279,8 +1789,7 @@ function startApp(root, catalogue, settings) {
     show();
   }
 
-  parts.modelName.textContent = info.name;
-  parts.params.textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters`;
+  applyModelMeta();
   load();
 }
 
@@ -1290,7 +1799,7 @@ function setUpStandalonePage(root) {
   document.head.append(Object.assign(document.createElement("meta"), {
     name: "viewport", content: "width=device-width, initial-scale=1",
   }));
-  if (!document.title) document.title = "Story buddy";
+  if (!document.title) document.title = "microGPT";
 }
 
 function boot(catalogue) {
@@ -1303,9 +1812,22 @@ function boot(catalogue) {
 
 boot([
   {
+    "id": "smollm2-135m",
+    "name": "SmolLM2 135M",
+    "parameters": 134515008,
+    "chatTemplate": "chatml",
+    "bytes": 76803295,
+    "manifest": {
+      "name": "smollm2-135m-manifest.json",
+      "size": 50484,
+      "sha256": "1b3a7728732da34abe16e973687b1484c61b9855f08d5d17c3a4168266475652"
+    }
+  },
+  {
     "id": "stories15m",
     "name": "TinyStories 15M",
     "parameters": 15191712,
+    "chatTemplate": "story",
     "bytes": 15836237,
     "manifest": {
       "name": "stories15m-manifest.json",

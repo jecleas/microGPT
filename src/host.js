@@ -4,9 +4,12 @@ import { Sampler } from "./sampler.js";
 import { LlamaCPU } from "./llama.js";
 import { Weights } from "./weights.js";
 import { Llama2cTokenizer } from "./tokenizer-llama2c.js";
+import { BpeTokenizer } from "./tokenizer-bpe.js";
 import { storyFormat } from "./story.js";
+import { chatFormat } from "./chat.js";
 
 const PENALTY_WINDOW = 64;
+const MAX_RUNTIME_CONTEXT = 2048;
 
 // Let other events (such as Stop) run. Unlike setTimeout, this is not slowed down.
 function pause() {
@@ -24,14 +27,19 @@ export function createHost(send) {
 
   function finishLoading() {
     if (!tokenizer || weights.missing.size) return;
-    model = new LlamaCPU(manifest.config, weights.tensors);
+    model = new LlamaCPU(manifest.config, weights.tensors, Math.min(manifest.config.context, MAX_RUNTIME_CONTEXT));
     weights = null;
-    send({ type: "ready", context: model.context });
+    send({
+      type: "ready",
+      context: model.context,
+      chatTemplate: manifest.chat_template,
+      systemPrompt: (manifest.tokenizer && manifest.tokenizer.system_prompt) || "",
+    });
   }
 
   async function generate({ turns, options }) {
     const mine = ++run;
-    const prompt = format.buildPrompt(tokenizer, turns, model.context);
+    const prompt = format.buildPrompt(tokenizer, turns, model.context, options && options.systemPrompt);
     const all = prompt.tokens;
     const promptLength = all.length;
     const generated = [];
@@ -53,9 +61,12 @@ export function createHost(send) {
       logits = model.forward(token, cached.length, wantLogits);
       cached.push(token);
     };
+    const toPrefill = promptLength - shared;
+    const reportPrefill = manifest.config.dim >= 512 && toPrefill > 4;
     for (let i = shared; i < promptLength; i++) {
       if (run !== mine) return finish("stopped");
       feed(all[i], i === promptLength - 1);
+      if (reportPrefill) send({ type: "prefill", done: i - shared + 1, total: toPrefill });
       await pause();
     }
 
@@ -81,15 +92,22 @@ export function createHost(send) {
   const handlers = {
     load(message) {
       manifest = message.manifest;
-      if (manifest.format !== 1 || manifest.architecture !== "llama" || manifest.chat_template !== "story") {
+      if (manifest.format !== 1 || manifest.architecture !== "llama" ||
+          (manifest.chat_template !== "story" && manifest.chat_template !== "chatml")) {
         throw new Error("This page is too old for these model files.");
       }
       weights = new Weights(manifest);
-      format = { ...storyFormat, ids: manifest.tokenizer };
+      const base = manifest.chat_template === "chatml" ? chatFormat : storyFormat;
+      format = { ...base, ids: manifest.tokenizer };
     },
     file({ file, buffer }) {
-      if (file === manifest.tokenizer.file) tokenizer = new Llama2cTokenizer(buffer, manifest.config.vocab_size);
-      else weights.place(file, buffer);
+      if (file === manifest.tokenizer.file) {
+        tokenizer = manifest.tokenizer.type === "bpe"
+          ? new BpeTokenizer(buffer, manifest.tokenizer)
+          : new Llama2cTokenizer(buffer, manifest.config.vocab_size);
+      } else {
+        weights.place(file, buffer);
+      }
       send({ type: "placed", file });
       finishLoading();
     },

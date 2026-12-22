@@ -1,4 +1,4 @@
-// The page: loads the model, then takes turns telling a story.
+// The page: loads the selected model, then runs chat or turn-taking storytelling.
 import { PieceCache } from "./cache.js";
 import { loadPiece, loadPieces } from "./loader.js";
 import { startEngine } from "./engine-client.js";
@@ -12,7 +12,9 @@ export function startApp(root, catalogue, settings) {
   const parts = {};
   for (const el of root.querySelectorAll("[data-mg]")) parts[el.dataset.mg] = el;
   const { storyOpening, storyLine } = engineModule();
-  const info = catalogue[0];
+  const initial = (settings.defaultModel && catalogue.find((m) => m.id === settings.defaultModel)) || catalogue[0];
+  let info = initial;
+
   const cache = new PieceCache((why) => {
     parts.notice.textContent = why === "full"
       ? "Your browser's storage is full, so the model will be downloaded again next time."
@@ -26,8 +28,72 @@ export function startApp(root, catalogue, settings) {
   let turns = []; // {role: "user" | "model", text, tokens?}
   let ended = false;
   let busy = false;
-  let live = null; // paragraph the model is writing into
+  let prefillNote = "";
+  let live = null; // element the model is writing into
   let context = 0;
+  let loadSeq = 0;
+
+  const isChat = () => ((manifest && manifest.chat_template) || info.chatTemplate) === "chatml";
+
+  // ---- Model switcher ----
+
+  if (catalogue.length > 1) {
+    parts.modelSelect.hidden = false;
+    for (const entry of catalogue) {
+      const mode = entry.chatTemplate === "chatml" ? "Chat" : "Story";
+      const opt = document.createElement("option");
+      opt.value = entry.id;
+      opt.textContent = `${entry.name} (${mode}, ${megabytes(entry.bytes)} MB)`;
+      parts.modelSelect.append(opt);
+    }
+    parts.modelSelect.value = info.id;
+    parts.modelSelect.addEventListener("change", () => {
+      const next = catalogue.find((m) => m.id === parts.modelSelect.value);
+      if (next && next.id !== info.id) switchModel(next);
+    });
+  }
+
+  function applyModelMeta() {
+    const chat = isChat();
+    parts.title.textContent = chat ? "microGPT" : "Story buddy";
+    parts.modelName.textContent = catalogue.length > 1
+      ? `${info.name} - ${chat ? "local chat" : "local storytelling"}`
+      : info.name;
+    parts.params.textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters`;
+    parts.contextLabel.textContent = chat ? "Context" : "Story memory";
+    parts.input.maxLength = chat ? 4000 : 300;
+    parts.story.classList.toggle("mg-chat", chat);
+    parts.systemBox.hidden = !chat;
+    parts.foot.textContent = chat
+      ? "Runs locally in your browser with no server. Small models can make mistakes. Nothing you write leaves this page."
+      : "This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.";
+    parts.forgot.textContent = chat
+      ? "This conversation is longer than the model can remember, so earlier messages were trimmed."
+      : "The story is longer than the model can remember, so it has forgotten the beginning.";
+  }
+
+  function switchModel(next) {
+    loadSeq++;
+    if (engine) engine.close();
+    engine = null;
+    manifest = null;
+    placed = new Set();
+    busy = false;
+    prefillNote = "";
+    live = null;
+    resetWhenDone = false;
+    turns = [];
+    ended = false;
+    context = 0;
+    parts.story.textContent = "";
+    parts.live.textContent = "";
+    parts.story.hidden = true;
+    parts.forgot.hidden = true;
+    parts.speed.textContent = "Not started";
+    info = next;
+    applyModelMeta();
+    load();
+  }
 
   // ---- Loading ----
 
@@ -36,12 +102,15 @@ export function startApp(root, catalogue, settings) {
   function drawHouse() {
     windows.clear();
     parts.house.textContent = "";
+    parts.house.classList.toggle("mg-house-dense", manifest.files.length > 20);
     const floors = [["Vocabulary", "embed"], ["Tokenizer", "tokenizer"], ["Layers", "layer"]];
     for (const [title, kind] of floors) {
+      const list = manifest.files.filter((f) => f.kind === kind);
+      if (!list.length) continue;
       const floor = document.createElement("div");
       floor.className = "mg-floor";
       floor.append(Object.assign(document.createElement("b"), { textContent: title }));
-      for (const file of manifest.files.filter((f) => f.kind === kind)) {
+      for (const file of list) {
         const el = document.createElement("span");
         el.className = "mg-window";
         const fill = document.createElement("i");
@@ -55,11 +124,12 @@ export function startApp(root, catalogue, settings) {
 
   function showProgress(file, bytes) {
     const w = windows.get(file.name);
+    if (!w) return;
     w.bytes = bytes;
     w.fill.style.transform = `scaleY(${bytes / file.size})`;
     let sum = 0;
     for (const { bytes: n } of windows.values()) sum += n;
-    const share = sum / info.bytes;
+    const share = Math.min(1, sum / info.bytes);
     parts.bar.firstElementChild.style.transform = `scaleX(${share})`;
     parts.bar.setAttribute("aria-valuenow", Math.round(share * 100));
     parts.bytes.textContent = `${megabytes(sum)} of ${megabytes(info.bytes)} MB`;
@@ -71,41 +141,62 @@ export function startApp(root, catalogue, settings) {
   }
 
   async function load() {
+    const mine = ++loadSeq;
     parts.alert.hidden = true;
     parts.main.hidden = true;
     parts.loading.hidden = false;
-    parts.loadingTitle.textContent = "Putting the model together, one piece at a time";
+    parts.bar.firstElementChild.style.transform = "scaleX(0)";
+    parts.bar.setAttribute("aria-valuenow", 0);
+    parts.bytes.textContent = `0.0 of ${megabytes(info.bytes)} MB`;
+    parts.loadingTitle.textContent = catalogue.length > 1
+      ? `Loading ${info.name}, one piece at a time`
+      : "Putting the model together, one piece at a time";
     try {
       if (!cache.db && !cache.failed) await cache.open();
+      if (mine !== loadSeq) return;
       const options = { model: info.id, settings, cache };
       if (!manifest) {
         const buffer = await loadPiece(info.manifest, options);
+        if (mine !== loadSeq) return;
         manifest = JSON.parse(new TextDecoder().decode(buffer));
+        applyModelMeta();
         drawHouse();
       }
       if (!engine) {
-        engine = await startEngine(engineModule, onMessage);
+        let created;
+        created = await startEngine(engineModule, (message) => {
+          if (engine === created) onMessage(message);
+        });
+        if (mine !== loadSeq) {
+          created.close();
+          return;
+        }
+        engine = created;
         placed = new Set();
         engine.post({ type: "load", manifest });
       }
-      const target = engine; // a crash and retry can replace it while files are arriving
+      const target = engine; // a crash or switch can replace it while files are arriving
       const missing = manifest.files.filter((f) => !placed.has(f.name));
-      await loadPieces(missing, options, showProgress, (file, buffer) => {
-        if (engine === target) engine.post({ type: "file", file: file.name, buffer }, [buffer]);
+      await loadPieces(missing, options, (file, bytes) => {
+        if (mine === loadSeq) showProgress(file, bytes);
+      }, (file, buffer) => {
+        if (mine === loadSeq && engine === target) engine.post({ type: "file", file: file.name, buffer }, [buffer]);
       });
+      if (mine !== loadSeq) return;
       await cache.prune(info.id, new Set([info.manifest, ...manifest.files].map((f) => f.sha256)));
     } catch (error) {
+      if (mine !== loadSeq) return;
       parts.loadingTitle.textContent = "The model isn't complete yet";
       showError(error.message);
     }
   }
 
-  // Start over after the engine itself failed. The story so far is kept.
+  // Start over after the engine itself failed. The conversation so far is kept.
   function crash(message) {
     if (engine) engine.close();
     engine = null;
     manifest = null;
-    if (busy) finishTurn({ reason: "stopped", text: live.textContent, tokens: null });
+    if (busy) finishTurn({ reason: "stopped", text: live ? live.textContent : "", tokens: null });
     showError(message);
   }
 
@@ -118,20 +209,30 @@ export function startApp(root, catalogue, settings) {
     }
     if (message.type === "placed") {
       placed.add(message.file);
-      windows.get(message.file).el.classList.add("mg-lit");
+      const w = windows.get(message.file);
+      if (w) w.el.classList.add("mg-lit");
     } else if (message.type === "ready") {
       context = message.context;
+      if (isChat() && message.systemPrompt) parts.systemPrompt.value = message.systemPrompt;
       parts.loading.hidden = true;
       parts.main.hidden = false;
       parts.backend.textContent = engine.threaded ? "CPU (background)" : "CPU (this page)";
       showContext(0);
       refresh();
+    } else if (message.type === "prefill") {
+      prefillNote = `Reading prompt (${message.done}/${message.total})\u2026`;
+      parts.hint.textContent = prefillNote;
     } else if (message.type === "token") {
+      if (prefillNote) {
+        prefillNote = "";
+        parts.hint.textContent = isChat() ? "Replying\u2026" : "Writing\u2026";
+      }
       if (!live.textContent) message.text = message.text.trimStart();
       scrollAfter(() => live.append(message.text));
       if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
       showContext(message.used);
     } else if (message.type === "done") {
+      prefillNote = "";
       if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
       showContext(message.used);
       parts.forgot.hidden = !message.dropped;
@@ -145,7 +246,7 @@ export function startApp(root, catalogue, settings) {
     parts.context.textContent = `${used} of ${context} tokens`;
   }
 
-  // ---- The story ----
+  // ---- Conversation / Story ----
 
   // Keep the newest text in view, unless the reader has scrolled up.
   function scrollAfter(change) {
@@ -166,49 +267,77 @@ export function startApp(root, catalogue, settings) {
     return p;
   }
 
-  function takeTurn() {
-    const text = parts.input.value.trim();
-    if (!turns.length && !text) {
+  function addChatBubble(role, text) {
+    const box = document.createElement("div");
+    box.className = `mg-msg ${role === "user" ? "mg-user" : "mg-assistant"}`;
+    const who = document.createElement("span");
+    who.className = "mg-msg-role";
+    who.textContent = role === "user" ? "You" : info.name;
+    const p = document.createElement("p");
+    p.append(text);
+    box.append(who, p);
+    parts.story.append(box);
+    return p;
+  }
+
+  function takeTurn(overrideText = null) {
+    const text = (overrideText !== null ? overrideText : parts.input.value).trim();
+    const chat = isChat();
+    if (chat && !text) {
+      parts.hint.textContent = "Type a message first.";
+      parts.input.focus();
+      return;
+    }
+    if (!chat && !turns.length && !text) {
       parts.hint.textContent = "Type an idea first.";
       parts.input.focus();
       return;
     }
     parts.story.hidden = false;
     scrollAfter(() => {
-      for (const end of parts.story.querySelectorAll(".mg-end")) end.remove(); // it wasn't the end
-      if (text) {
-        const line = turns.length ? storyLine(text) : storyOpening(text);
-        turns.push({ role: "user", text: line });
-        addParagraph("mg-you", line);
+      if (chat) {
+        turns.push({ role: "user", text });
+        addChatBubble("user", text);
+        live = addChatBubble("assistant", "");
+      } else {
+        for (const end of parts.story.querySelectorAll(".mg-end")) end.remove(); // it wasn't the end
+        if (text) {
+          const line = turns.length ? storyLine(text) : storyOpening(text);
+          turns.push({ role: "user", text: line });
+          addParagraph("mg-you", line);
+        }
+        live = addParagraph("mg-model", "");
       }
-      live = addParagraph("mg-model", "");
     });
     parts.story.scrollTop = parts.story.scrollHeight;
     parts.input.value = "";
     busy = true;
+    prefillNote = "";
     ended = false;
     refresh();
     const seed = parts.seed.value === "" ? null : Number(parts.seed.value);
     engine.post({
       type: "generate",
-      turns: turns.map(({ text, tokens }) => ({ text, tokens })),
+      turns: turns.map(({ role, text: body, tokens }) => ({ role, text: body, tokens })),
       options: {
         temperature: Number(parts.temperature.value),
         topP: Number(parts.topP.value),
         repetitionPenalty: Number(parts.penalty.value),
         seed,
+        systemPrompt: chat ? parts.systemPrompt.value : undefined,
       },
     });
   }
 
   function finishTurn({ reason, text, tokens }) {
     busy = false;
-    ended = reason === "end";
+    const chat = isChat();
+    ended = !chat && reason === "end";
     if (text.trim()) {
-      turns.push({ role: "model", text, tokens });
+      turns.push({ role: "model", text: chat ? text.trim() : text, tokens });
       parts.live.textContent = text;
-    } else {
-      live.remove();
+    } else if (live) {
+      (chat ? live.parentElement : live).remove();
     }
     live = null;
     if (ended) scrollAfter(() => addParagraph("mg-end", "The end."));
@@ -237,9 +366,20 @@ export function startApp(root, catalogue, settings) {
 
   // Set every label from the current state.
   function refresh() {
+    const chat = isChat();
     const started = turns.length > 0;
     const typed = parts.input.value.trim() !== "";
     parts.newStory.hidden = !started;
+    parts.newStory.textContent = chat ? "New chat" : "New story";
+    parts.starters.hidden = !chat || started;
+    if (chat) {
+      parts.label.textContent = "Message";
+      parts.input.placeholder = "Ask anything\u2026";
+      parts.go.textContent = busy ? "Stop" : "Send";
+      parts.hint.textContent = busy ? (prefillNote || "Replying\u2026")
+        : "Press Enter to send, Shift+Enter for a new line.";
+      return;
+    }
     parts.label.textContent = started ? "What happens next?" : "What should the story be about?";
     parts.input.placeholder = started ? "Add a line, or leave this empty and let the model carry on" : "";
     parts.go.textContent = busy ? "Stop" : !started ? "Start the story" : typed ? "Add my line" : "Keep going";
@@ -263,6 +403,11 @@ export function startApp(root, catalogue, settings) {
     event.preventDefault();
     if (!busy) takeTurn();
   });
+  parts.systemPrompt.addEventListener("keydown", (event) => event.stopPropagation());
+  parts.starters.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-mg-prompt]");
+    if (btn && !busy) takeTurn(btn.dataset.mgPrompt);
+  });
   parts.newStory.addEventListener("click", newStory);
   parts.retry.addEventListener("click", load);
   parts.clearCache.addEventListener("click", async () => {
@@ -275,8 +420,7 @@ export function startApp(root, catalogue, settings) {
     show();
   }
 
-  parts.modelName.textContent = info.name;
-  parts.params.textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters`;
+  applyModelMeta();
   load();
 }
 
@@ -286,7 +430,7 @@ function setUpStandalonePage(root) {
   document.head.append(Object.assign(document.createElement("meta"), {
     name: "viewport", content: "width=device-width, initial-scale=1",
   }));
-  if (!document.title) document.title = "Story buddy";
+  if (!document.title) document.title = "microGPT";
 }
 
 export function boot(catalogue) {
