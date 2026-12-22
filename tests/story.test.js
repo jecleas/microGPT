@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHost } from "../src/host.js";
+import { storyFormat, storyLine, storyOpening } from "../src/story.js";
+import { Llama2cTokenizer } from "../src/tokenizer-llama2c.js";
+import { read, readJSON } from "./helpers.js";
+
+test("ideas become story openings", () => {
+  const cases = {
+    "a dragon who is afraid of the dark": "Once upon a time, there was a dragon who was afraid of the dark.",
+    "  A   cat  ": "Once upon a time, there was a cat.",
+    "dragons": "Once upon a time, there were dragons.",
+    "brave cats who can fly": "Once upon a time, there were brave cats who could fly.",
+    "octopus": "Once upon a time, there was an octopus.",
+    "princess with a sword": "Once upon a time, there was a princess with a sword.",
+    "two frogs and a boat": "Once upon a time, there were two frogs and a boat.",
+    "Tell me a story about a sad robot": "Once upon a time, there was a sad robot.",
+    "please write a short story about Lily": "Once upon a time, Lily.",
+    "Lily finds a key!": "Once upon a time, Lily finds a key!",
+    "One day, Tom woke up late": "One day, Tom woke up late.",
+    "once upon a time there was a pig": "Once upon a time there was a pig.",
+    "a story": "Once upon a time, there was a story.",
+  };
+  for (const [idea, want] of Object.entries(cases)) assert.equal(storyOpening(idea), want);
+  assert.equal(storyLine(" then it\nrained "), "Then it rained.");
+  assert.equal(storyLine('"No!"'), '"No!"');
+});
+
+const manifest = readJSON("dist/models/stories260k-manifest.json");
+const context = manifest.config.context;
+
+function newHost() {
+  let wake;
+  const events = [];
+  const handle = createHost((m) => { events.push(m); if (m.type !== "token" && wake) wake(m); });
+  handle({ type: "load", manifest });
+  for (const f of manifest.files) handle({ type: "file", file: f.name, buffer: read(`dist/models/${f.name}`) });
+  assert.equal(events.at(-1).type, "ready");
+  return {
+    events, handle,
+    generate(turns, options = { seed: 1 }) {
+      const done = new Promise((resolve) => { wake = resolve; });
+      handle({ type: "generate", turns, options });
+      return done;
+    },
+  };
+}
+
+test("a long story keeps going, and reusing the cache changes nothing", async () => {
+  const host = newHost();
+  const turns = [{ role: "user", text: storyOpening("a cat") }];
+  let dropped = 0;
+  for (let i = 0; i < 9; i++) {
+    const reply = await host.generate(turns, { seed: i });
+    assert.notEqual(reply.type, "error", reply.message);
+    assert.ok(reply.used <= context);
+    assert.ok(reply.tokens.length <= storyFormat.maxNew);
+    const fresh = await newHost().generate(turns, { seed: i });
+    assert.deepEqual(reply.tokens, fresh.tokens);
+    turns.push({ role: "model", text: reply.text, tokens: reply.tokens }, { role: "user", text: "Then the cat ran away to the big park." });
+    dropped = reply.dropped;
+  }
+  assert.ok(dropped > 0, "the story should have outgrown the context");
+});
+
+test("trimming keeps the newest text and starts at a sentence", () => {
+  const tok = new Llama2cTokenizer(read("dist/models/stories260k-tokenizer.bin"), 512);
+  const text = Array.from({ length: 80 }, (_, i) => `Tom saw ${i} red cats.`).join(" ");
+  const { tokens, dropped } = { ...storyFormat, ids: { bos: 1, eos: 2 } }.buildPrompt(tok, [{ text }], context);
+  assert.ok(dropped > 0 && tokens.length <= context - storyFormat.maxNew);
+  const push = tok.streamDecoder();
+  const kept = tokens.map(push).join("").replace("\n<s>\n", "").trimStart();
+  assert.ok(text.endsWith(kept), kept);
+  assert.ok(kept.startsWith("Tom saw"), kept);
+});
+
+test("stop ends a turn early, and the next turn still works", async () => {
+  const host = newHost();
+  const turns = [{ role: "user", text: storyOpening("a cat") }];
+  const reply = host.generate(turns);
+  await new Promise((r) => setTimeout(r, 10));
+  host.handle({ type: "stop" });
+  const stopped = await reply;
+  assert.equal(stopped.reason, "stopped");
+  assert.ok(stopped.tokens.length < 45);
+  assert.notEqual((await host.generate(turns)).reason, "stopped");
+});

@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+import build  # noqa: E402
 from convert import read_llama2c  # noqa: E402
 from settings import MAX_BYTES, MODELS  # noqa: E402
 
@@ -75,6 +76,20 @@ class Convert(unittest.TestCase):
                 data = (path.parent / f["name"]).read_bytes()
                 self.assertEqual(len(data), f["size"])
                 self.assertEqual(hashlib.sha256(data).hexdigest(), f["sha256"])
+
+class Page(unittest.TestCase):
+    html = (ROOT / "dist/confluence.html").read_text()
+
+    def test_page_is_safe_to_paste(self):
+        build.check(self.html)
+        self.assertNotRegex(self.html, r"https?://", "the page must not mention outside hosts")
+        for bad in ("<body>", "]]>", "\u00e9", "<script></script>"):
+            with self.assertRaises(SystemExit):
+                build.check(self.html + bad)
+
+    def test_page_matches_the_converted_files(self):
+        for entry in build.catalogue(["stories15m"], ROOT / "dist/models"):
+            self.assertIn(entry["manifest"]["sha256"], self.html)
 
 
 if __name__ == "__main__":

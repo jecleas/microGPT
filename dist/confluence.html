@@ -1,0 +1,1317 @@
+<!--
+  microGPT: a tiny language model that runs in this page.
+
+  SETTINGS - the only part you need to edit
+  =========================================
+  baseUrl   Where the model files are. Each file name is added to the end.
+            Leave it empty if the files sit next to this page.
+            If it has a query string, the name goes in before the "?".
+  fileUrls  Full addresses for single files, when they don't share one base, e.g.
+              "stories15m-layer-0.bin": "/some/address/123",
+            These win over baseUrl. Include the manifest file too.
+-->
+<script>
+window.microgptSettings = {
+  baseUrl: "",
+  fileUrls: {
+  }
+};
+</script>
+<!-- END OF SETTINGS -->
+
+<style>
+#microgpt {
+  --surface: #ffffff; --raised: #f3f4fb; --ink: #1e2240; --soft: #575d7c; --line: #cfd3e6;
+  --control: #7d84a6; --accent: #3d3ba8; --on-accent: #ffffff; --alert: #a3212b; --alert-bg: #fdeeee;
+  box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 1.25rem;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-color-mode="light"]) #microgpt {
+    --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
+    --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+    color-scheme: dark;
+  }
+}
+html[data-color-mode="dark"] #microgpt {
+  --surface: #161930; --raised: #20243f; --ink: #e9eaf7; --soft: #a9aeca; --line: #363b5e;
+  --control: #7a81a8; --accent: #b3b5ff; --on-accent: #161930; --alert: #ffb0b0; --alert-bg: #3a1c28;
+  color-scheme: dark;
+}
+#microgpt *, #microgpt *::before { box-sizing: border-box; }
+#microgpt [hidden] { display: none !important; }
+#microgpt p, #microgpt dl, #microgpt dd, #microgpt dt, #microgpt form { margin: 0; padding: 0; color: inherit; }
+#microgpt .mg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#microgpt .mg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+#microgpt .mg-title { font: 700 1.5rem/1.2 Georgia, "Times New Roman", serif; }
+#microgpt .mg-sub, #microgpt .mg-hint, #microgpt .mg-foot, #microgpt .mg-notice, #microgpt .mg-forgot { font-size: .875rem; color: var(--soft); }
+
+#microgpt button {
+  font: 600 1rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 44px; margin: 0; padding: .5rem 1rem;
+  color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; box-shadow: none; text-shadow: none;
+}
+#microgpt button:hover { filter: brightness(1.12); }
+#microgpt button.mg-quiet { color: var(--ink); background: transparent; border-color: var(--control); font-weight: 500; font-size: .875rem; }
+#microgpt button.mg-quiet:hover { background: var(--raised); filter: none; }
+#microgpt :is(button, textarea, input, summary, .mg-story):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#microgpt .mg-alert { margin-bottom: 1rem; padding: .75rem 1rem; color: var(--alert); background: var(--alert-bg); border-radius: 8px; overflow-wrap: anywhere; }
+#microgpt .mg-alert button { margin-top: .75rem; }
+#microgpt .mg-notice { margin-bottom: 1rem; padding: .5rem .75rem; background: var(--raised); border-radius: 8px; }
+
+/* Loading: a house at dusk. Each model file is a window that lights up. */
+#microgpt .mg-loading { padding: 1.25rem; color: #f2f1ff; background: linear-gradient(#191b3f, #3a3470); border-radius: 10px; }
+#microgpt .mg-loading-title { font: 700 1.125rem/1.35 Georgia, "Times New Roman", serif; }
+#microgpt .mg-house { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0; }
+#microgpt .mg-floor b { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 500; color: #cfcdf0; }
+#microgpt .mg-window { display: inline-block; position: relative; margin: 0 6px 6px 0; width: 34px; height: 46px; overflow: hidden; background: #11122d; border: 2px solid #6561a3; border-radius: 6px 6px 2px 2px; }
+#microgpt .mg-window i { position: absolute; inset: 0; background: #8c7a4a; transform: scaleY(0); transform-origin: bottom; transition: transform .2s; }
+#microgpt .mg-window.mg-lit { border-color: #ffe9a8; box-shadow: 0 0 14px #ffd76699; }
+#microgpt .mg-window.mg-lit i { background: #ffd766; }
+#microgpt .mg-bar { height: 8px; overflow: hidden; background: #11122d; border-radius: 4px; }
+#microgpt .mg-bar i { display: block; height: 100%; background: #ffd766; transform: scaleX(0); transform-origin: left; }
+#microgpt .mg-loading-bytes { margin-top: .5rem; font-size: .875rem; color: #dddcf5; font-variant-numeric: tabular-nums; }
+
+#microgpt .mg-story { max-height: 28rem; overflow-y: auto; margin-bottom: 1rem; padding: 1rem 1.25rem; background: var(--raised); border-radius: 10px; }
+#microgpt .mg-story p { font: 400 1.125rem/1.65 Georgia, "Times New Roman", serif; max-width: 38em; white-space: pre-wrap; overflow-wrap: anywhere; }
+#microgpt .mg-story p + p { margin-top: .75rem; }
+#microgpt .mg-story .mg-you { padding-left: .75rem; color: var(--accent); border-left: 3px solid var(--accent); }
+#microgpt .mg-story .mg-end { font-style: italic; color: var(--soft); }
+#microgpt .mg-forgot { margin-bottom: .75rem; }
+
+#microgpt label { display: block; margin: 0; padding: 0; font-weight: 600; color: var(--ink); text-align: left; }
+#microgpt .mg-row { display: flex; gap: .5rem; align-items: stretch; margin: .375rem 0; }
+#microgpt textarea, #microgpt input[type="number"] {
+  font: 400 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; width: 100%; max-width: none; height: auto; margin: 0; padding: .625rem .75rem;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 8px;
+}
+#microgpt textarea { flex: 1; min-width: 0; resize: vertical; }
+#microgpt ::placeholder { color: var(--soft); opacity: 1; }
+#microgpt .mg-go { flex: none; min-width: 8.5rem; }
+
+#microgpt .mg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem 1rem; margin: 1.25rem 0 .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#microgpt .mg-stats dt { font-size: .8125rem; font-weight: 400; color: var(--soft); }
+#microgpt .mg-stats dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+#microgpt summary { width: max-content; padding: .625rem 0; font-size: .875rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+#microgpt .mg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem 1.5rem; margin: .5rem 0 1rem; }
+#microgpt .mg-fields label { font-size: .875rem; font-weight: 500; }
+#microgpt .mg-fields output { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+#microgpt .mg-fields input { display: block; width: 100%; margin-top: .375rem; accent-color: var(--accent); }
+#microgpt .mg-foot { margin-top: 1rem; }
+
+@media (max-width: 34rem) {
+  #microgpt { padding: 1rem; border-radius: 8px; }
+  #microgpt .mg-row { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #microgpt .mg-window i { transition: none; }
+}
+</style>
+
+<div id="microgpt">
+  <header class="mg-head">
+    <div>
+      <p class="mg-title">Story buddy</p>
+      <p class="mg-sub" data-mg="modelName"></p>
+    </div>
+    <button type="button" class="mg-quiet" data-mg="newStory" hidden>New story</button>
+  </header>
+
+  <div class="mg-alert" role="alert" data-mg="alert" hidden>
+    <p data-mg="alertText"></p>
+    <button type="button" data-mg="retry">Try again</button>
+  </div>
+  <p class="mg-notice" role="status" data-mg="notice" hidden></p>
+
+  <section class="mg-loading" data-mg="loading" aria-label="Loading the model">
+    <p class="mg-loading-title" data-mg="loadingTitle">Scripts are blocked on this page, so the model can't start.</p>
+    <div class="mg-house" data-mg="house" aria-hidden="true"></div>
+    <div class="mg-bar" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-mg="bar"><i></i></div>
+    <p class="mg-loading-bytes" data-mg="bytes"></p>
+  </section>
+
+  <section class="mg-main" data-mg="main" aria-label="Story" hidden>
+    <div class="mg-story" data-mg="story" tabindex="0" role="region" aria-label="The story so far" hidden></div>
+    <p class="mg-forgot" data-mg="forgot" hidden>The story is longer than the model can remember, so it has forgotten the beginning.</p>
+
+    <form data-mg="form">
+      <label for="microgpt-input" data-mg="label"></label>
+      <div class="mg-row">
+        <textarea id="microgpt-input" rows="2" maxlength="300" data-mg="input" aria-describedby="microgpt-hint"></textarea>
+        <button type="submit" class="mg-go" data-mg="go"></button>
+      </div>
+      <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
+    </form>
+    <p class="mg-sr" aria-live="polite" data-mg="live"></p>
+
+    <dl class="mg-stats">
+      <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
+      <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
+      <div><dt>Model size</dt><dd data-mg="params"></dd></div>
+      <div><dt>Story memory</dt><dd data-mg="context"></dd></div>
+    </dl>
+
+    <details class="mg-settings">
+      <summary>Writing settings</summary>
+      <div class="mg-fields">
+        <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
+          <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
+        <label>Word choice (top-p) <output data-mg="topPOut"></output>
+          <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
+        <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
+          <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
+        <label>Seed (same number, same story)
+          <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
+      </div>
+      <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
+    </details>
+  </section>
+
+  <p class="mg-foot">This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.</p>
+</div>
+
+<script>
+(function () {
+"use strict";
+
+// Engine. Its source also becomes the Web Worker.
+function engineModule() {
+"use strict";
+// Picks the next token from the logits.
+
+function argmax(values) {
+  let best = 0;
+  for (let i = 1; i < values.length; i++) if (values[i] > values[best]) best = i;
+  return best;
+}
+
+// Small seeded generator (mulberry32), so a seed gives the same story every time.
+function seededRandom(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+class Sampler {
+  constructor({ temperature = 0.8, topP = 0.9, repetitionPenalty = 1.1, seed = null } = {}) {
+    Object.assign(this, { temperature, topP, repetitionPenalty });
+    this.random = seed === null ? Math.random : seededRandom(seed);
+  }
+
+  // `recent` lists the tokens the repetition penalty applies to. Changes logits in place.
+  sample(logits, recent = []) {
+    const { temperature, topP, repetitionPenalty } = this;
+    if (repetitionPenalty !== 1) {
+      for (const t of new Set(recent)) {
+        logits[t] = logits[t] > 0 ? logits[t] / repetitionPenalty : logits[t] * repetitionPenalty;
+      }
+    }
+    const best = argmax(logits);
+    if (temperature <= 0) return best;
+
+    // Work with probabilities relative to the best token.
+    const n = logits.length;
+    const probs = new Float32Array(n);
+    let total = 0;
+    for (let i = 0; i < n; i++) total += probs[i] = Math.exp((logits[i] - logits[best]) / temperature);
+
+    let candidates = null;
+    let mass = total;
+    if (topP > 0 && topP < 1) {
+      // Tokens below this cutoff can't be in the top-p set, so skip sorting them.
+      const cutoff = ((1 - topP) / (n - 1)) * total;
+      candidates = [];
+      for (let i = 0; i < n; i++) if (probs[i] >= cutoff) candidates.push(i);
+      candidates.sort((a, b) => probs[b] - probs[a]);
+      mass = 0;
+      let keep = 0;
+      while (keep < candidates.length && mass < topP * total) mass += probs[candidates[keep++]];
+      candidates.length = keep;
+    }
+    let r = this.random() * mass;
+    const count = candidates ? candidates.length : n;
+    for (let i = 0; i < count; i++) {
+      const id = candidates ? candidates[i] : i;
+      r -= probs[id];
+      if (r < 0) return id;
+    }
+    return best; // only reached through rounding
+  }
+}
+
+// Llama-style model on the CPU, driven entirely by the manifest's config:
+// RMSNorm, rotary positions, grouped-query attention, SwiGLU, key/value cache.
+
+// out = w * x. Rows are int8 with one scale each, or float32.
+function matvec(out, w, x) {
+  const { rows, cols, data, scale } = w;
+  const tail = cols - (cols % 4);
+  for (let r = 0, p = 0; r < rows; r++) {
+    let a = 0, b = 0, c = 0, d = 0, i = 0;
+    for (; i < tail; i += 4, p += 4) {
+      a += data[p] * x[i];
+      b += data[p + 1] * x[i + 1];
+      c += data[p + 2] * x[i + 2];
+      d += data[p + 3] * x[i + 3];
+    }
+    for (; i < cols; i++, p++) a += data[p] * x[i];
+    const sum = a + b + c + d;
+    out[r] = scale ? sum * scale[r] : sum;
+  }
+}
+
+function rmsNorm(out, x, weight, eps) {
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
+  const k = 1 / Math.sqrt(sum / x.length + eps);
+  for (let i = 0; i < x.length; i++) out[i] = x[i] * k * weight[i];
+}
+
+class LlamaCPU {
+  constructor(config, tensors, context = config.context) {
+    if (config.rope_layout !== "pairs") throw new Error("Unsupported rope_layout: " + config.rope_layout);
+    const c = (this.config = config);
+    this.context = Math.min(context, c.context);
+    this.headDim = c.dim / c.n_heads;
+    this.kvDim = this.headDim * c.n_kv_heads;
+    this.embed = tensors.embed;
+    this.output = c.tied_embeddings ? tensors.embed : tensors.output;
+    this.norm = tensors.norm.data;
+    this.layers = [];
+    for (let i = 0; i < c.n_layers; i++) {
+      const get = (name) => tensors[`layers.${i}.${name}`];
+      this.layers.push({
+        attnNorm: get("attn_norm").data, ffnNorm: get("ffn_norm").data,
+        wq: get("wq"), wk: get("wk"), wv: get("wv"), wo: get("wo"),
+        w1: get("w1"), w2: get("w2"), w3: get("w3"),
+        keys: new Float32Array(this.context * this.kvDim),
+        values: new Float32Array(this.context * this.kvDim),
+      });
+    }
+    this.x = new Float32Array(c.dim);
+    this.normed = new Float32Array(c.dim);
+    this.q = new Float32Array(c.dim);
+    this.attnOut = new Float32Array(c.dim);
+    this.delta = new Float32Array(c.dim);
+    this.h1 = new Float32Array(c.hidden_dim);
+    this.h3 = new Float32Array(c.hidden_dim);
+    this.scores = new Float32Array(this.context);
+    this.logits = new Float32Array(c.vocab_size);
+
+    const half = this.headDim / 2;
+    this.cos = new Float32Array(this.context * half);
+    this.sin = new Float32Array(this.context * half);
+    for (let pos = 0; pos < this.context; pos++) {
+      for (let i = 0; i < half; i++) {
+        const angle = pos / Math.pow(c.rope_theta, (2 * i) / this.headDim);
+        this.cos[pos * half + i] = Math.cos(angle);
+        this.sin[pos * half + i] = Math.sin(angle);
+      }
+    }
+  }
+
+  // Rotate adjacent pairs in every head of vec, starting at `start`.
+  rotate(vec, start, length, pos) {
+    const half = this.headDim / 2;
+    for (let i = 0; i < length; i += 2) {
+      const f = pos * half + ((i / 2) % half);
+      const a = vec[start + i], b = vec[start + i + 1];
+      vec[start + i] = a * this.cos[f] - b * this.sin[f];
+      vec[start + i + 1] = a * this.sin[f] + b * this.cos[f];
+    }
+  }
+
+  attention(layer, pos) {
+    const { headDim, kvDim, q, attnOut, scores } = this;
+    const { n_heads, n_kv_heads } = this.config;
+    const { keys, values } = layer;
+    const at = pos * kvDim;
+    matvec(q, layer.wq, this.normed);
+    matvec(keys.subarray(at, at + kvDim), layer.wk, this.normed);
+    matvec(values.subarray(at, at + kvDim), layer.wv, this.normed);
+    this.rotate(q, 0, q.length, pos);
+    this.rotate(keys, at, kvDim, pos);
+
+    attnOut.fill(0);
+    const norm = 1 / Math.sqrt(headDim);
+    const share = n_heads / n_kv_heads;
+    for (let h = 0; h < n_heads; h++) {
+      const qAt = h * headDim;
+      const kvAt = Math.floor(h / share) * headDim;
+      let max = -Infinity;
+      for (let t = 0; t <= pos; t++) {
+        const k = t * kvDim + kvAt;
+        let s = 0;
+        for (let i = 0; i < headDim; i++) s += q[qAt + i] * keys[k + i];
+        s *= norm;
+        scores[t] = s;
+        if (s > max) max = s;
+      }
+      let sum = 0;
+      for (let t = 0; t <= pos; t++) sum += scores[t] = Math.exp(scores[t] - max);
+      for (let t = 0; t <= pos; t++) {
+        const p = scores[t] / sum;
+        const v = t * kvDim + kvAt;
+        for (let i = 0; i < headDim; i++) attnOut[qAt + i] += p * values[v + i];
+      }
+    }
+    matvec(this.delta, layer.wo, attnOut);
+  }
+
+  feedForward(layer) {
+    const { h1, h3 } = this;
+    matvec(h1, layer.w1, this.normed);
+    matvec(h3, layer.w3, this.normed);
+    for (let i = 0; i < h1.length; i++) h1[i] = (h1[i] / (1 + Math.exp(-h1[i]))) * h3[i];
+    matvec(this.delta, layer.w2, h1);
+  }
+
+  // Run one token at position pos. Positions must be fed in order from 0; feeding an
+  // earlier position again overwrites it. Returns the logits, or null when
+  // wantLogits is false (all but the last prompt token don't need them).
+  // The returned array is reused by the next call.
+  forward(token, pos, wantLogits = true) {
+    const { dim, norm_eps, vocab_size } = this.config;
+    const { x, normed, delta, embed } = this;
+    if (pos < 0 || pos >= this.context) throw new RangeError(`Position ${pos} is outside the context`);
+    if (!(token >= 0 && token < vocab_size)) throw new RangeError(`Bad token ${token}`);
+    const scale = embed.scale ? embed.scale[token] : 1;
+    for (let i = 0; i < dim; i++) x[i] = embed.data[token * dim + i] * scale;
+
+    for (const layer of this.layers) {
+      rmsNorm(normed, x, layer.attnNorm, norm_eps);
+      this.attention(layer, pos);
+      for (let i = 0; i < dim; i++) x[i] += delta[i];
+      rmsNorm(normed, x, layer.ffnNorm, norm_eps);
+      this.feedForward(layer);
+      for (let i = 0; i < dim; i++) x[i] += delta[i];
+    }
+    if (!wantLogits) return null;
+    rmsNorm(normed, x, this.norm, norm_eps);
+    matvec(this.logits, this.output, normed);
+    return this.logits;
+  }
+}
+
+// Turns the manifest's list of tensor parts into typed arrays, one file at a time.
+
+class Weights {
+  constructor(manifest) {
+    this.tensors = {};
+    this.byFile = new Map();
+    for (const t of manifest.tensors) {
+      const rows = t.shape[0];
+      const cols = t.shape.length > 1 ? t.shape[1] : 1;
+      const q8 = t.dtype === "q8";
+      this.tensors[t.name] = {
+        rows, cols, q8,
+        data: q8 ? new Int8Array(rows * cols) : new Float32Array(rows * cols),
+        scale: q8 ? new Float32Array(rows) : null,
+      };
+      for (const part of t.parts) {
+        if (!this.byFile.has(part.file)) this.byFile.set(part.file, []);
+        this.byFile.get(part.file).push({ name: t.name, part });
+      }
+    }
+    this.missing = new Set(this.byFile.keys());
+  }
+
+  // Copy one downloaded file into its final place. The caller can then drop the buffer.
+  place(file, buffer) {
+    const parts = this.byFile.get(file);
+    if (!parts) throw new Error("Not a weight file: " + file);
+    for (const { name, part } of parts) {
+      const t = this.tensors[name];
+      const [a, b] = part.rows;
+      const n = (b - a) * t.cols;
+      const View = t.q8 ? Int8Array : Float32Array;
+      t.data.set(new View(buffer, part.offset, n), a * t.cols);
+      if (t.q8) t.scale.set(new Float32Array(buffer, part.scale_offset, b - a), a);
+    }
+    this.missing.delete(file);
+  }
+}
+
+// The llama2.c tokenizer: each vocabulary entry has a score, and encoding keeps
+// merging the adjacent pair whose merged token scores highest. Mirrors run.c.
+//
+// Vocabulary strings are held as "binary strings", one character per byte, so
+// that pieces of multi-byte characters can be compared and joined safely.
+
+class Llama2cTokenizer {
+  constructor(buffer, vocabSize) {
+    const view = new DataView(buffer);
+    const bytes = new Uint8Array(buffer);
+    this.vocab = new Array(vocabSize);
+    this.scores = new Float32Array(vocabSize);
+    this.ids = new Map();
+    let at = 4; // skip max_token_length
+    for (let id = 0; id < vocabSize; id++) {
+      this.scores[id] = view.getFloat32(at, true);
+      const length = view.getInt32(at + 4, true);
+      at += 8;
+      let piece = "";
+      for (let i = 0; i < length; i++) piece += String.fromCharCode(bytes[at + i]);
+      at += length;
+      this.vocab[id] = piece;
+      if (!this.ids.has(piece)) this.ids.set(piece, id);
+    }
+    if (at !== buffer.byteLength) throw new Error("Tokenizer file does not match the vocabulary size");
+  }
+
+  encode(text, addBos = true) {
+    const tokens = addBos ? [1] : [];
+    if (!text) return tokens;
+    tokens.push(this.ids.get(" ")); // sentencepiece's dummy prefix
+    const utf8 = new TextEncoder();
+    for (const char of text) {
+      const bytes = utf8.encode(char);
+      const id = this.ids.get(String.fromCharCode(...bytes));
+      if (id !== undefined) tokens.push(id);
+      else for (const b of bytes) tokens.push(b + 3); // ids 0-2 are <unk>, <s>, </s>
+    }
+    for (;;) {
+      let best = -Infinity, bestId = -1, bestAt = -1;
+      for (let i = 0; i + 1 < tokens.length; i++) {
+        const id = this.ids.get(this.vocab[tokens[i]] + this.vocab[tokens[i + 1]]);
+        if (id !== undefined && this.scores[id] > best) {
+          best = this.scores[id];
+          bestId = id;
+          bestAt = i;
+        }
+      }
+      if (bestAt < 0) return tokens;
+      tokens.splice(bestAt, 2, bestId);
+    }
+  }
+
+  // Bytes for one token. `previous` matters because a space right after BOS is dropped.
+  tokenBytes(token, previous) {
+    let piece = this.vocab[token];
+    if (previous === 1 && piece[0] === " ") piece = piece.slice(1);
+    const raw = /^<0x([0-9A-F]{2})>$/.exec(piece);
+    if (raw) return Uint8Array.of(parseInt(raw[1], 16));
+    return Uint8Array.from(piece, (c) => c.charCodeAt(0));
+  }
+
+  // Returns a function that turns tokens into text one at a time, holding back
+  // incomplete multi-byte characters.
+  streamDecoder(previous = -1) {
+    const decoder = new TextDecoder();
+    return (token) => {
+      const text = decoder.decode(this.tokenBytes(token, previous), { stream: true });
+      previous = token;
+      return text;
+    };
+  }
+}
+
+// Turn-taking storytelling for models that can only continue text.
+
+const TURN_TOKENS = 100; // most the model writes in one turn
+const SOFT_TURN = 45; // from here on, stop at the next sentence end
+const MAX_IDEA = 300;
+
+const ENDS_SENTENCE = /[.!?]["']?\s*$/;
+
+function capitalise(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function tidy(text) {
+  return text.replace(/\s+/g, " ").trim().slice(0, MAX_IDEA);
+}
+
+function endSentence(s) {
+  return /[.!?,:;"'\u2026\u201d-]$/.test(s) ? s : s + ".";
+}
+
+// "a cat who can fly" -> "Once upon a time, there was a cat who could fly."
+function storyOpening(idea) {
+  let s = tidy(idea);
+  s = s.replace(/^(please\s+)?((can|could) you\s+)?((tell|write|make|give)\s+(me\s+)?)?(a|an|the)?\s*((\w+\s+)?(story|tale)\s+)(about|of|with)\s+/i, "");
+  if (/^(once\b|one (day|night|morning|evening)\b|there (was|were|lived|is|are)\b|long ago\b|in an? )/i.test(s)) {
+    return endSentence(capitalise(s));
+  }
+  const past = { is: "was", are: "were", can: "could", has: "had", have: "had", "can't": "couldn't" };
+  s = s.replace(/\b(who|that|which) (is|are|can't|can|has|have)\b/gi, (_, who, verb) => `${who} ${past[verb.toLowerCase()]}`);
+  if (/^(a|an|the|my|our|your|his|her|their|one)\s/i.test(s)) {
+    return endSentence("Once upon a time, there was " + s.charAt(0).toLowerCase() + s.slice(1));
+  }
+  if (/^(two|three|four|five|six|seven|eight|nine|ten|some|many|\d+)\s/i.test(s)) {
+    return endSentence("Once upon a time, there were " + s.charAt(0).toLowerCase() + s.slice(1));
+  }
+  // A name or a sentence of its own: "Lily finds a key".
+  if (/^[A-Z][a-z]/.test(s) || /^(i|we|he|she|they|it)\s/i.test(s)) {
+    return endSentence("Once upon a time, " + s);
+  }
+  // A bare noun phrase: find its last word to tell "dragon" from "dragons".
+  const noun = s.split(/\s+(?:who|that|which|and|with|in|on|at|of|to|from|for|whose|going|looking)\s|,/i)[0];
+  if (/[^su]s$/i.test(noun)) return endSentence("Once upon a time, there were " + s);
+  return endSentence(`Once upon a time, there was ${/^[aeiou]/i.test(s) ? "an" : "a"} ${s}`);
+}
+
+// A line the user adds in the middle of the story.
+function storyLine(text) {
+  return endSentence(capitalise(tidy(text)));
+}
+
+const storyFormat = {
+  maxNew: TURN_TOKENS,
+
+  // turns: [{role, text, tokens?}]. Drops the oldest text when it no longer fits,
+  // cutting at a sentence end if there is one nearby.
+  buildPrompt(tokenizer, turns, context) {
+    const { bos, eos } = this.ids;
+    const tokens = [];
+    for (const turn of turns) tokens.push(...(turn.tokens || tokenizer.encode(turn.text, false)));
+    const room = context - 1 - TURN_TOKENS;
+    let cut = Math.max(0, tokens.length - room);
+    if (cut > 0) {
+      const latest = Math.min(cut + 60, tokens.length - 20);
+      for (let i = cut; i < latest; i++) {
+        if (ENDS_SENTENCE.test(tokenizer.vocab[tokens[i - 1]])) {
+          cut = i;
+          break;
+        }
+      }
+    }
+    return { tokens: [bos, ...tokens.slice(cut)], dropped: cut, stopIds: [bos, eos] };
+  },
+
+  // Called before `next` is added. True ends the turn at a sentence end, but not
+  // inside a quotation.
+  shouldStop(text, next, count) {
+    return count >= SOFT_TURN && ENDS_SENTENCE.test(text) && /^\s/.test(next) &&
+      (text.match(/"/g) || []).length % 2 === 0;
+  },
+};
+
+// Runs a model and answers messages. The same code runs inside a Web Worker or, if
+// workers are blocked, on the main thread.
+
+const PENALTY_WINDOW = 64;
+
+// Let other events (such as Stop) run. Unlike setTimeout, this is not slowed down.
+function pause() {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => { port1.close(); resolve(); };
+    port2.postMessage(0);
+  });
+}
+
+function createHost(send) {
+  let manifest, weights, tokenizer, model, format;
+  let cached = []; // tokens currently in the key/value cache
+  let run = 0; // increases to cancel the generation in progress
+
+  function finishLoading() {
+    if (!tokenizer || weights.missing.size) return;
+    model = new LlamaCPU(manifest.config, weights.tensors);
+    weights = null;
+    send({ type: "ready", context: model.context });
+  }
+
+  async function generate({ turns, options }) {
+    const mine = ++run;
+    const prompt = format.buildPrompt(tokenizer, turns, model.context);
+    const all = prompt.tokens;
+    const promptLength = all.length;
+    const generated = [];
+    let text = "";
+    let started = 0;
+    const rate = () => (generated.length > 1 ? (generated.length - 1) / ((performance.now() - started) / 1000) : 0);
+    const finish = (reason) => send({
+      type: "done", reason, tokens: generated, text, rate: rate(),
+      used: cached.length, dropped: prompt.dropped,
+    });
+
+    // Reuse the part of the cache that matches; the last token always runs again,
+    // because its logits are needed.
+    let shared = 0;
+    while (shared < promptLength - 1 && cached[shared] === all[shared]) shared++;
+    cached.length = shared;
+    let logits;
+    const feed = (token, wantLogits) => {
+      logits = model.forward(token, cached.length, wantLogits);
+      cached.push(token);
+    };
+    for (let i = shared; i < promptLength; i++) {
+      if (run !== mine) return finish("stopped");
+      feed(all[i], i === promptLength - 1);
+      await pause();
+    }
+
+    const sampler = new Sampler(options);
+    const decode = tokenizer.streamDecoder(all[promptLength - 1]);
+    for (;;) {
+      if (run !== mine) return finish("stopped");
+      if (generated.length >= format.maxNew || cached.length >= model.context) return finish("length");
+      const next = sampler.sample(logits, all.slice(-PENALTY_WINDOW));
+      if (prompt.stopIds.includes(next)) return finish("end");
+      const piece = decode(next);
+      if (format.shouldStop(text, piece, generated.length)) return finish("turn");
+      if (!generated.length) started = performance.now();
+      generated.push(next);
+      all.push(next);
+      text += piece;
+      send({ type: "token", text: piece, rate: rate(), used: cached.length + 1 });
+      feed(next, true);
+      await pause();
+    }
+  }
+
+  const handlers = {
+    load(message) {
+      manifest = message.manifest;
+      if (manifest.format !== 1 || manifest.architecture !== "llama" || manifest.chat_template !== "story") {
+        throw new Error("This page is too old for these model files.");
+      }
+      weights = new Weights(manifest);
+      format = { ...storyFormat, ids: manifest.tokenizer };
+    },
+    file({ file, buffer }) {
+      if (file === manifest.tokenizer.file) tokenizer = new Llama2cTokenizer(buffer, manifest.config.vocab_size);
+      else weights.place(file, buffer);
+      send({ type: "placed", file });
+      finishLoading();
+    },
+    generate,
+    stop() { run++; },
+  };
+
+  return async (message) => {
+    try {
+      await handlers[message.type](message);
+    } catch (error) {
+      send({ type: "error", message: String((error && error.message) || error) });
+    }
+  };
+}
+
+// Entry point inside a worker.
+function runWorker() {
+  const handle = createHost((message) => self.postMessage(message));
+  self.onmessage = (event) => handle(event.data);
+  self.postMessage({ type: "hello" });
+}
+return { createHost, runWorker, storyOpening, storyLine };
+}
+
+// SHA-256 as lowercase hex. Browsers only offer crypto.subtle on https pages (and
+// localhost), so plain-http sites use the JavaScript version below.
+
+async function sha256(buffer) {
+  if (globalThis.crypto && crypto.subtle) {
+    return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)));
+  }
+  return sha256Plain(buffer);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sha256Plain(buffer) {
+  // Constants are the fractional parts of the square and cube roots of the first primes.
+  const primes = [];
+  for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+  const fraction = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  const K = Int32Array.from(primes, (p) => fraction(Math.cbrt(p)));
+  const H = Int32Array.from(primes.slice(0, 8), (p) => fraction(Math.sqrt(p)));
+
+  const input = new Uint8Array(buffer);
+  const whole = input.length - (input.length % 64);
+  const tail = new Uint8Array(input.length % 64 < 56 ? 64 : 128);
+  tail.set(input.subarray(whole));
+  tail[input.length - whole] = 0x80;
+  const tailView = new DataView(tail.buffer);
+  tailView.setUint32(tail.length - 8, Math.floor(input.length / 536870912));
+  tailView.setUint32(tail.length - 4, (input.length << 3) >>> 0);
+
+  const w = new Int32Array(64);
+  const run = (view, length) => {
+    for (let at = 0; at < length; at += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getInt32(at + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const t1 = (h + s1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+  };
+  run(new DataView(buffer), whole);
+  run(tailView, tail.length);
+  return Array.from(H, (v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+// Keeps verified model files in IndexedDB, keyed by SHA-256. Every failure is
+// survivable: the cache switches itself off and reports why once.
+
+class PieceCache {
+  // onProblem("blocked" | "full") is called at most once.
+  constructor(onProblem) {
+    this.onProblem = onProblem;
+    this.db = null;
+  }
+
+  async open() {
+    try {
+      this.db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("microgpt", 1);
+        const timer = setTimeout(() => reject(new Error("timed out")), 4000);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore("pieces", { keyPath: "sha256" }).createIndex("model", "model");
+        };
+        request.onsuccess = () => { clearTimeout(timer); resolve(request.result); };
+        request.onerror = () => { clearTimeout(timer); reject(request.error); };
+      });
+      this.db.onversionchange = () => this.db.close();
+    } catch (error) {
+      this.fail(error);
+    }
+  }
+
+  fail(error) {
+    if (this.failed) return;
+    this.failed = true;
+    this.db = null;
+    this.onProblem(error && error.name === "QuotaExceededError" ? "full" : "blocked");
+  }
+
+  // Runs one request in its own transaction. Resolves to undefined if storage fails.
+  async run(mode, action) {
+    if (!this.db) return undefined;
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = this.db.transaction("pieces", mode);
+        const request = action(tx.objectStore("pieces"));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = tx.onerror = () => reject(tx.error || request.error);
+      });
+    } catch (error) {
+      this.fail(error);
+      return undefined;
+    }
+  }
+
+  async get(sha256) {
+    const record = await this.run("readonly", (store) => store.get(sha256));
+    return record && record.buffer;
+  }
+
+  put(model, sha256, buffer) {
+    return this.run("readwrite", (store) => store.put({ sha256, model, buffer }));
+  }
+
+  remove(sha256) {
+    return this.run("readwrite", (store) => store.delete(sha256));
+  }
+
+  clear() {
+    return this.run("readwrite", (store) => store.clear());
+  }
+
+  // Drop files left over from an older build of this model.
+  async prune(model, keep) {
+    const saved = await this.run("readonly", (store) => store.index("model").getAllKeys(model));
+    for (const key of saved || []) if (!keep.has(key)) await this.remove(key);
+  }
+}
+
+// Downloads model files, checks them, and hands each one over as soon as it is ready.
+
+const PARALLEL = 4;
+const RETRIES = 3;
+const STALL_MS = 30000;
+
+// Where a file lives: its own entry in fileUrls, or baseUrl + name. If baseUrl has a
+// query string (such as an access signature), the name goes in front of it.
+function fileUrl(name, settings) {
+  const own = settings.fileUrls && settings.fileUrls[name];
+  if (own) return own;
+  const base = settings.baseUrl || "";
+  const q = base.indexOf("?");
+  let path = q < 0 ? base : base.slice(0, q);
+  if (path && !path.endsWith("/")) path += "/";
+  return path + encodeURIComponent(name) + (q < 0 ? "" : base.slice(q));
+}
+
+function looksLikeHtml(response, bytes) {
+  if (/text\/html/i.test(response.headers.get("content-type") || "")) return true;
+  const start = String.fromCharCode(...bytes.subarray(0, 200));
+  return /^\s*<(!doctype|html)/i.test(start);
+}
+
+async function download(file, url, retrying, onBytes) {
+  const abort = new AbortController();
+  let timer;
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(), STALL_MS);
+  };
+  try {
+    alive();
+    // The default credentials mode sends the Confluence session to the same site only.
+    const response = await fetch(url, { signal: abort.signal, cache: retrying ? "reload" : "default" });
+    if (response.status === 404) throw new Error("was not found (404). Check that it is uploaded and that its address is right.");
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(`was refused (${response.status}). You may need to sign in or ask for permission.`);
+    }
+    if (!response.ok) throw new Error(`could not be downloaded (the server answered ${response.status}).`);
+
+    // Read straight into a buffer of the expected size.
+    const bytes = new Uint8Array(file.size);
+    let received = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      alive();
+      if (received < file.size) bytes.set(value.subarray(0, file.size - received), received);
+      received += value.length;
+      onBytes(Math.min(received, file.size));
+    }
+    if (looksLikeHtml(response, bytes)) {
+      throw new Error("came back as a web page instead of a model file. It is probably a login or permission page: sign in, then try again.");
+    }
+    if (received !== file.size) throw new Error(`has the wrong size (${received} bytes instead of ${file.size}).`);
+    if ((await sha256(bytes.buffer)) !== file.sha256) {
+      throw new Error("is damaged or from a different build (its SHA-256 does not match). Upload it again.");
+    }
+    return bytes.buffer;
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("stopped arriving. The connection may be too slow.");
+    if (error instanceof TypeError) {
+      throw new Error(location.protocol === "file:"
+        ? "can't be read because this page was opened from your disk. Open it from a web address."
+        : "could not be reached. You may be offline, its address may be wrong, or its server may not allow this page to read it (CORS).");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Get one file ({name, size, sha256}) from the cache or the network, checked either way.
+async function loadPiece(file, { model, settings, cache, onBytes = () => {}, retryDelay = 500 }) {
+  const saved = await cache.get(file.sha256);
+  if (saved) {
+    if (saved.byteLength === file.size && (await sha256(saved)) === file.sha256) {
+      onBytes(file.size);
+      return saved;
+    }
+    await cache.remove(file.sha256);
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const buffer = await download(file, fileUrl(file.name, settings), attempt > 0, onBytes);
+      await cache.put(model, file.sha256, buffer);
+      return buffer;
+    } catch (error) {
+      onBytes(0);
+      if (attempt >= RETRIES) {
+        error.message = `${file.name} ${error.message}`;
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, retryDelay * 2 ** attempt));
+    }
+  }
+}
+
+// Load many files, a few at a time. onPiece takes ownership of each buffer. If some
+// fail, the rest still load, then the first error is thrown.
+async function loadPieces(files, options, onProgress, onPiece) {
+  const queue = files.slice();
+  const errors = [];
+  const worker = async () => {
+    for (let file; (file = queue.shift()); ) {
+      const onBytes = (n) => onProgress(file, n);
+      try {
+        onPiece(file, await loadPiece(file, { ...options, onBytes }));
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  if (errors.length) {
+    if (errors.length > 1) errors[0].message += ` (${errors.length} files failed.)`;
+    throw errors[0];
+  }
+}
+
+// Starts the engine in a Web Worker made from a Blob URL, or on this thread if the
+// page's security policy blocks workers. `engineModule` is the function that
+// build.py wraps around the engine code; its source text becomes the worker.
+
+async function startEngine(engineModule, onMessage) {
+  const worker = await startWorker(engineModule);
+  if (worker) {
+    worker.onmessage = (event) => onMessage(event.data);
+    worker.onerror = () => onMessage({ type: "error", message: "The model stopped unexpectedly. It may have run out of memory." });
+    return {
+      threaded: true,
+      post: (message, transfer = []) => worker.postMessage(message, transfer),
+      close: () => { worker.onmessage = worker.onerror = null; worker.terminate(); },
+    };
+  }
+  let open = true;
+  const handle = engineModule().createHost((message) => { if (open) onMessage(message); });
+  return {
+    threaded: false,
+    post: (message) => { handle(message); },
+    close: () => { handle({ type: "stop" }); open = false; },
+  };
+}
+
+function startWorker(engineModule) {
+  const source = `(${engineModule})().runWorker();`;
+  return new Promise((resolve) => {
+    let worker;
+    let url;
+    const settle = (result) => {
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+      if (!result && worker) worker.terminate();
+      resolve(result);
+    };
+    const timer = setTimeout(() => settle(null), 5000);
+    try {
+      url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+      worker = new Worker(url);
+      worker.onmessage = () => settle(worker); // the worker says hello once it runs
+      worker.onerror = (event) => { event.preventDefault(); settle(null); };
+    } catch (error) {
+      settle(null);
+    }
+  });
+}
+
+// The page: loads the model, then takes turns telling a story.
+
+function megabytes(n) {
+  return (n / 1e6).toFixed(1);
+}
+
+function startApp(root, catalogue, settings) {
+  const parts = {};
+  for (const el of root.querySelectorAll("[data-mg]")) parts[el.dataset.mg] = el;
+  const { storyOpening, storyLine } = engineModule();
+  const info = catalogue[0];
+  const cache = new PieceCache((why) => {
+    parts.notice.textContent = why === "full"
+      ? "Your browser's storage is full, so the model will be downloaded again next time."
+      : "Your browser doesn't let this page save files, so the model will be downloaded again next time.";
+    parts.notice.hidden = false;
+  });
+
+  let engine = null;
+  let manifest = null;
+  let placed = new Set();
+  let turns = []; // {role: "user" | "model", text, tokens?}
+  let ended = false;
+  let busy = false;
+  let live = null; // paragraph the model is writing into
+  let context = 0;
+
+  // ---- Loading ----
+
+  const windows = new Map(); // file name -> {el, fill, bytes}
+
+  function drawHouse() {
+    windows.clear();
+    parts.house.textContent = "";
+    const floors = [["Vocabulary", "embed"], ["Tokenizer", "tokenizer"], ["Layers", "layer"]];
+    for (const [title, kind] of floors) {
+      const floor = document.createElement("div");
+      floor.className = "mg-floor";
+      floor.append(Object.assign(document.createElement("b"), { textContent: title }));
+      for (const file of manifest.files.filter((f) => f.kind === kind)) {
+        const el = document.createElement("span");
+        el.className = "mg-window";
+        const fill = document.createElement("i");
+        el.append(fill);
+        floor.append(el);
+        windows.set(file.name, { el, fill, bytes: 0 });
+      }
+      parts.house.append(floor);
+    }
+  }
+
+  function showProgress(file, bytes) {
+    const w = windows.get(file.name);
+    w.bytes = bytes;
+    w.fill.style.transform = `scaleY(${bytes / file.size})`;
+    let sum = 0;
+    for (const { bytes: n } of windows.values()) sum += n;
+    const share = sum / info.bytes;
+    parts.bar.firstElementChild.style.transform = `scaleX(${share})`;
+    parts.bar.setAttribute("aria-valuenow", Math.round(share * 100));
+    parts.bytes.textContent = `${megabytes(sum)} of ${megabytes(info.bytes)} MB`;
+  }
+
+  function showError(message) {
+    parts.alertText.textContent = message;
+    parts.alert.hidden = false;
+  }
+
+  async function load() {
+    parts.alert.hidden = true;
+    parts.main.hidden = true;
+    parts.loading.hidden = false;
+    parts.loadingTitle.textContent = "Putting the model together, one piece at a time";
+    try {
+      if (!cache.db && !cache.failed) await cache.open();
+      const options = { model: info.id, settings, cache };
+      if (!manifest) {
+        const buffer = await loadPiece(info.manifest, options);
+        manifest = JSON.parse(new TextDecoder().decode(buffer));
+        drawHouse();
+      }
+      if (!engine) {
+        engine = await startEngine(engineModule, onMessage);
+        placed = new Set();
+        engine.post({ type: "load", manifest });
+      }
+      const target = engine; // a crash and retry can replace it while files are arriving
+      const missing = manifest.files.filter((f) => !placed.has(f.name));
+      await loadPieces(missing, options, showProgress, (file, buffer) => {
+        if (engine === target) engine.post({ type: "file", file: file.name, buffer }, [buffer]);
+      });
+      await cache.prune(info.id, new Set([info.manifest, ...manifest.files].map((f) => f.sha256)));
+    } catch (error) {
+      parts.loadingTitle.textContent = "The model isn't complete yet";
+      showError(error.message);
+    }
+  }
+
+  // Start over after the engine itself failed. The story so far is kept.
+  function crash(message) {
+    if (engine) engine.close();
+    engine = null;
+    manifest = null;
+    if (busy) finishTurn({ reason: "stopped", text: live.textContent, tokens: null });
+    showError(message);
+  }
+
+  // ---- Messages from the engine ----
+
+  function onMessage(message) {
+    if (!root.isConnected) { // the page moved on without a full reload
+      engine.close();
+      return;
+    }
+    if (message.type === "placed") {
+      placed.add(message.file);
+      windows.get(message.file).el.classList.add("mg-lit");
+    } else if (message.type === "ready") {
+      context = message.context;
+      parts.loading.hidden = true;
+      parts.main.hidden = false;
+      parts.backend.textContent = engine.threaded ? "CPU (background)" : "CPU (this page)";
+      showContext(0);
+      refresh();
+    } else if (message.type === "token") {
+      if (!live.textContent) message.text = message.text.trimStart();
+      scrollAfter(() => live.append(message.text));
+      if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
+      showContext(message.used);
+    } else if (message.type === "done") {
+      if (message.rate) parts.speed.textContent = `${message.rate.toFixed(1)} tokens/s`;
+      showContext(message.used);
+      parts.forgot.hidden = !message.dropped;
+      finishTurn(message);
+    } else if (message.type === "error") {
+      crash(`The model hit a problem: ${message.message}`);
+    }
+  }
+
+  function showContext(used) {
+    parts.context.textContent = `${used} of ${context} tokens`;
+  }
+
+  // ---- The story ----
+
+  // Keep the newest text in view, unless the reader has scrolled up.
+  function scrollAfter(change) {
+    const box = parts.story;
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    change();
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+
+  function addParagraph(className, text) {
+    const p = document.createElement("p");
+    p.className = className;
+    if (className === "mg-you") {
+      p.append(Object.assign(document.createElement("span"), { className: "mg-sr", textContent: "You: " }));
+    }
+    p.append(text);
+    parts.story.append(p);
+    return p;
+  }
+
+  function takeTurn() {
+    const text = parts.input.value.trim();
+    if (!turns.length && !text) {
+      parts.hint.textContent = "Type an idea first.";
+      parts.input.focus();
+      return;
+    }
+    parts.story.hidden = false;
+    scrollAfter(() => {
+      if (text) {
+        const line = turns.length ? storyLine(text) : storyOpening(text);
+        turns.push({ role: "user", text: line });
+        addParagraph("mg-you", line);
+      }
+      live = addParagraph("mg-model", "");
+    });
+    parts.story.scrollTop = parts.story.scrollHeight;
+    parts.input.value = "";
+    busy = true;
+    ended = false;
+    refresh();
+    const seed = parts.seed.value === "" ? null : Number(parts.seed.value);
+    engine.post({
+      type: "generate",
+      turns: turns.map(({ text, tokens }) => ({ text, tokens })),
+      options: {
+        temperature: Number(parts.temperature.value),
+        topP: Number(parts.topP.value),
+        repetitionPenalty: Number(parts.penalty.value),
+        seed,
+      },
+    });
+  }
+
+  function finishTurn({ reason, text, tokens }) {
+    busy = false;
+    ended = reason === "end";
+    if (text.trim()) {
+      turns.push({ role: "model", text, tokens });
+      parts.live.textContent = text;
+    } else {
+      live.remove();
+    }
+    live = null;
+    if (ended) scrollAfter(() => addParagraph("mg-end", "The end."));
+    if (resetWhenDone) newStory();
+    else refresh();
+  }
+
+  let resetWhenDone = false;
+  function newStory() {
+    if (busy) {
+      resetWhenDone = true;
+      engine.post({ type: "stop" });
+      return;
+    }
+    resetWhenDone = false;
+    turns = [];
+    ended = false;
+    parts.story.textContent = "";
+    parts.live.textContent = "";
+    parts.story.hidden = true;
+    parts.forgot.hidden = true;
+    showContext(0);
+    refresh();
+    parts.input.focus();
+  }
+
+  // Set every label from the current state.
+  function refresh() {
+    const started = turns.length > 0;
+    const typed = parts.input.value.trim() !== "";
+    parts.newStory.hidden = !started;
+    parts.label.textContent = started ? "What happens next?" : "What should the story be about?";
+    parts.input.placeholder = started ? "Add a line, or leave this empty and let the model carry on" : "";
+    parts.go.textContent = busy ? "Stop" : !started ? "Start the story" : typed ? "Add my line" : "Keep going";
+    parts.hint.textContent = busy ? "Writing\u2026"
+      : ended ? "The model thinks the story is finished. You can still add to it, or start a new one."
+      : started ? "You and the model take turns. Press Enter to send."
+      : "The model turns your idea into an opening line and writes from there. It can't answer questions.";
+  }
+
+  // ---- Controls ----
+
+  parts.form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (busy) engine.post({ type: "stop" });
+    else takeTurn();
+  });
+  parts.input.addEventListener("input", refresh);
+  parts.input.addEventListener("keydown", (event) => {
+    event.stopPropagation(); // Confluence has single-key shortcuts
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!busy) takeTurn();
+  });
+  parts.newStory.addEventListener("click", newStory);
+  parts.retry.addEventListener("click", load);
+  parts.clearCache.addEventListener("click", async () => {
+    await cache.clear();
+    parts.clearCache.textContent = "Saved files deleted";
+  });
+  for (const name of ["temperature", "topP", "penalty"]) {
+    const show = () => { parts[name + "Out"].textContent = Number(parts[name].value).toFixed(2); };
+    parts[name].addEventListener("input", show);
+    show();
+  }
+
+  parts.modelName.textContent = info.name;
+  parts.params.textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters`;
+  load();
+}
+
+// Opened on its own rather than inside a wiki page: phones need a viewport setting.
+function setUpStandalonePage(root) {
+  if (root.parentElement !== document.body || document.querySelector("meta[name=viewport]")) return;
+  document.head.append(Object.assign(document.createElement("meta"), {
+    name: "viewport", content: "width=device-width, initial-scale=1",
+  }));
+  if (!document.title) document.title = "Story buddy";
+}
+
+function boot(catalogue) {
+  const root = document.getElementById("microgpt");
+  if (!root || root.dataset.started) return;
+  root.dataset.started = "yes";
+  setUpStandalonePage(root);
+  startApp(root, catalogue, window.microgptSettings || {});
+}
+
+boot([
+  {
+    "id": "stories15m",
+    "name": "TinyStories 15M",
+    "parameters": 15191712,
+    "bytes": 15836237,
+    "manifest": {
+      "name": "stories15m-manifest.json",
+      "size": 10057,
+      "sha256": "d984d21d31b113212a609a63b1e309875f4e6d58dba8357bc3884dc4f16e64dd"
+    }
+  }
+]);
+})();
+</script>
