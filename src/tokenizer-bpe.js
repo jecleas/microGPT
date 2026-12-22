@@ -1,4 +1,4 @@
-// Byte-level BPE tokenizer for HuggingFace models (SmolLM2, GPT-2, Qwen2.5).
+// Byte-level BPE tokenizer for HuggingFace models (SmolLM2, Qwen2.5).
 // Reads the compact MBPE binary file built by scripts/convert.py.
 
 const BPE_STRIDE = 262144;
@@ -75,7 +75,7 @@ export class BpeTokenizer {
       }
       return out;
     }
-    return text.match(this.preTokenizer === "gpt2" ? BPE_GPT2_RE : BPE_QWEN2_RE) || [];
+    return text.match(BPE_QWEN2_RE) || [];
   }
 
   encodeChunk(chunk) {

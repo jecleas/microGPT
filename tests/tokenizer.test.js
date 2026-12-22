@@ -15,7 +15,7 @@ function load(id) {
   return t.type === "llama2c" ? new Llama2cTokenizer(buffer, config.vocab_size) : new BpeTokenizer(buffer, t);
 }
 
-for (const id of ["stories260k", "stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"]) {
+for (const id of ["stories260k", "stories15m", "smollm2-135m", "qwen2.5-0.5b"]) {
   test(`${id}: tokens match the reference on ${strings.length} strings`, () => {
     assert.ok(strings.length >= 50);
     const tok = load(id);

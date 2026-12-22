@@ -126,7 +126,7 @@ export function startApp(root, catalogue, settings) {
     windows.clear();
     parts.house.textContent = "";
     parts.house.classList.toggle("mg-many", manifest.files.length > 24); // keep the progress bar in view
-    const floors = [["Vocabulary", ["embed", "positions", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
+    const floors = [["Vocabulary", ["embed", "output"]], ["Tokenizer", ["tokenizer"]], ["Layers", ["layer"]]];
     for (const [title, kinds] of floors) {
       const floor = document.createElement("div");
       floor.className = "mg-floor";
@@ -259,7 +259,7 @@ export function startApp(root, catalogue, settings) {
 
   // Models start most replies with a space or a line break. Only running text needs it.
   function shown(text) {
-    return info.mode === "text" ? text : text.trim();
+    return text.trim();
   }
 
   // Keep the newest text in view, unless the reader has scrolled up.

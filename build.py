@@ -19,9 +19,9 @@ from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
 ENGINE = [
-    "sampler.js", "math.js", "llama.js", "gpt2.js", "weights.js",
+    "sampler.js", "math.js", "llama.js", "weights.js",
     "tokenizer-llama2c.js", "tokenizer-bpe.js", "text-stream.js",
-    "story.js", "chat.js", "free-text.js", "host.js",
+    "story.js", "chat.js", "host.js",
 ]
 PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "modes.js", "app.js"]
 
@@ -99,7 +99,7 @@ def build_fragment(models, folder=DIST_MODELS, base_url=""):
         "(function () {", '"use strict";', "",
         "// Engine. Its source also becomes the Web Worker.",
         "function engineModule() {", '"use strict";', bundle(ENGINE),
-        "return { createHost, runWorker, storyOpening, storyLine, textPiece };", "}", "",
+        "return { createHost, runWorker, storyOpening, storyLine };", "}", "",
         bundle(PAGE), "",
         f"boot({json.dumps(catalogue(models, folder), indent=2)});", "})();",
     ])
@@ -132,7 +132,7 @@ def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", ba
 def main():
     default_out = ROOT / "dist" / "confluence.html"
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "gpt2", "qwen2.5-0.5b"])
+    ap.add_argument("--models", nargs="+", default=["stories15m", "smollm2-135m", "qwen2.5-0.5b"])
     ap.add_argument("--model-dir", default=DIST_MODELS)
     ap.add_argument("--base-url", default="")
     ap.add_argument("--out", default=None)
