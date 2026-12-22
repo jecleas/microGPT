@@ -31,12 +31,12 @@ test("ideas become story openings", () => {
 const manifest = readJSON("dist/models/stories260k-manifest.json");
 const context = manifest.config.context;
 
-function newHost() {
+async function newHost() {
   let wake;
   const events = [];
   const handle = createHost((m) => { events.push(m); if (["done", "error"].includes(m.type) && wake) wake(m); });
   handle({ type: "load", manifest });
-  for (const f of manifest.files) handle({ type: "file", file: f.name, buffer: read(`dist/models/${f.name}`) });
+  await Promise.all(manifest.files.map((f) => handle({ type: "file", file: f.name, buffer: read(`dist/models/${f.name}`) })));
   assert.equal(events.at(-1).type, "ready");
   return {
     events, handle,
@@ -49,7 +49,7 @@ function newHost() {
 }
 
 test("a long story keeps going, and reusing the cache changes nothing", async () => {
-  const host = newHost();
+  const host = await newHost();
   const turns = [{ role: "user", text: storyOpening("a cat") }];
   let forgot = false;
   for (let i = 0; i < 9; i++) {
@@ -57,7 +57,7 @@ test("a long story keeps going, and reusing the cache changes nothing", async ()
     assert.notEqual(reply.type, "error", reply.message);
     assert.ok(reply.used <= context);
     assert.ok(reply.tokens.length <= storyFormat.maxNew);
-    const fresh = await newHost().generate(turns, { seed: i });
+    const fresh = await (await newHost()).generate(turns, { seed: i });
     assert.deepEqual(reply.tokens, fresh.tokens);
     turns.push({ role: "model", text: reply.text, tokens: reply.tokens }, { role: "user", text: "Then the cat ran away to the big park." });
     forgot = reply.forgot;
@@ -77,7 +77,7 @@ test("trimming keeps the newest text and starts at a sentence", () => {
 });
 
 test("stop ends a turn early, and the next turn still works", async () => {
-  const host = newHost();
+  const host = await newHost();
   const turns = [{ role: "user", text: storyOpening("a cat") }];
   const reply = host.generate(turns);
   await new Promise((r) => setTimeout(r, 10));

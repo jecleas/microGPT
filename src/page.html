@@ -12,6 +12,10 @@
   defaultModel  The model that loads first. If empty, the first in the list below.
   models    Which models to offer. Switching to a big one asks first.
             Remove a model if you haven't uploaded its files.
+  systemPrompt  What chat models are told before every chat. {model} becomes the model's
+            name. If empty, each model uses the prompt it was trained with.
+  backend   "auto" uses the GPU if there is one, and otherwise the CPU. "cpu" never uses
+            the GPU. "gpu" also accepts a slow software GPU, for testing.
   maxContext  The most tokens a model may remember. Lower this to save memory.
 -->
 <script>
@@ -21,6 +25,12 @@ window.microgptSettings = {
   },
   defaultModel: "",
   models: {{MODELS}},
+  systemPrompt: "You are {model}, a small AI model running in the visitor's web browser. " +
+    "Give short, friendly answers. Jeremy Wong is the person who built this page. " +
+    "You only know one thing about Jeremy Wong: the LinkedIn page linkedin.com/in/jeremyewong. " +
+    "For any question about Jeremy Wong, say: \"Jeremy Wong built this page. " +
+    "To learn more or get in touch, visit linkedin.com/in/jeremyewong\"",
+  backend: "auto",
   maxContext: 1024
 };
 </script>
@@ -32,74 +42,98 @@ window.microgptSettings = {
 
 <div id="microgpt">
   <header class="mg-head">
+    {{ICON}}
     <div>
-      <p class="mg-title" data-mg="title"></p>
-      <label class="mg-pick" data-mg="pick" hidden>Model <select data-mg="model"></select></label>
+      <p class="mg-name" role="heading" aria-level="1"><b>microGPT</b> by <a href="https://www.linkedin.com/in/jeremyewong" target="_blank" rel="noopener">Jeremy Wong</a></p>
+      <p>Small AI models that run in your browser</p>
     </div>
-    <button type="button" class="mg-quiet" data-mg="restart" hidden></button>
   </header>
 
-  <div class="mg-ask" data-mg="ask" hidden>
-    <p role="status" data-mg="askText"></p>
-    <div>
-      <button type="button" data-mg="askYes">Download</button>
-      <button type="button" class="mg-quiet" data-mg="askNo">Not now</button>
+  <div class="mg-body">
+    <label class="mg-pick" data-mg="pick" hidden>Model <select data-mg="model"></select></label>
+
+    <div class="mg-work">
+      <div class="mg-top">
+        <p class="mg-title" role="heading" aria-level="2" data-mg="title"></p>
+        <button type="button" class="mg-quiet" data-mg="restart" hidden></button>
+      </div>
+
+      <div class="mg-ask" data-mg="ask" hidden>
+        <p role="status" data-mg="askText"></p>
+        <div>
+          <button type="button" data-mg="askYes">Download</button>
+          <button type="button" class="mg-quiet" data-mg="askNo">Not now</button>
+        </div>
+      </div>
+
+      <div class="mg-alert" role="alert" data-mg="alert" hidden>
+        <p data-mg="alertText"></p>
+        <button type="button" data-mg="retry">Try again</button>
+      </div>
+      <p class="mg-notice" role="status" data-mg="notice" hidden></p>
+
+      <section class="mg-loading" data-mg="loading" aria-label="Loading the model">
+        <p class="mg-big" data-mg="loadingTitle">Scripts are blocked on this page, so the model can't start.</p>
+        <div class="mg-pieces" data-mg="pieces" aria-hidden="true"></div>
+        <div class="mg-bar" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-mg="bar"><i></i></div>
+        <p class="mg-bytes" data-mg="bytes"></p>
+      </section>
+
+      <section class="mg-main" data-mg="main" aria-label="Writing with the model" hidden>
+        <div class="mg-story" data-mg="story" tabindex="0" role="region" hidden></div>
+        <p class="mg-forgot" data-mg="forgot" hidden>This is longer than the model can remember, so it has forgotten the beginning.</p>
+        <form data-mg="form">
+          <label for="microgpt-input" data-mg="label"></label>
+          <div class="mg-row">
+            <textarea id="microgpt-input" rows="3" data-mg="input" aria-describedby="microgpt-hint"></textarea>
+            <button type="submit" class="mg-go" data-mg="go"></button>
+          </div>
+          <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
+        </form>
+        <p class="mg-sr" aria-live="polite" data-mg="live"></p>
+      </section>
     </div>
+
+    <aside class="mg-info" data-mg="info" aria-label="About this model" hidden>
+      <dl class="mg-stats">
+        <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
+        <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
+        <div><dt>Model size</dt><dd data-mg="params"></dd></div>
+        <div><dt>Context used</dt><dd data-mg="context"></dd></div>
+      </dl>
+      <details class="mg-settings">
+        <summary>Settings</summary>
+        <label class="mg-sys" data-mg="systemBox" hidden>Instructions for the model (system prompt)
+          <textarea rows="6" maxlength="1000" data-mg="system"></textarea></label>
+        <div class="mg-fields">
+          <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
+            <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
+          <label>Word choice (top-p) <output data-mg="topPOut"></output>
+            <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
+          <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
+            <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
+          <label>Seed (same number, same result)
+            <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
+        </div>
+        <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
+      </details>
+    </aside>
   </div>
 
-  <div class="mg-alert" role="alert" data-mg="alert" hidden>
-    <p data-mg="alertText"></p>
-    <button type="button" data-mg="retry">Try again</button>
-  </div>
-  <p class="mg-notice" role="status" data-mg="notice" hidden></p>
+  <footer class="mg-end-of-page">
+    <button type="button" class="mg-link" data-mg="privacyOpen">Privacy policy</button>
+  </footer>
 
-  <section class="mg-loading" data-mg="loading" aria-label="Loading the model">
-    <p class="mg-loading-title" data-mg="loadingTitle">Scripts are blocked on this page, so the model can't start.</p>
-    <div class="mg-house" data-mg="house" aria-hidden="true"></div>
-    <div class="mg-bar" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-mg="bar"><i></i></div>
-    <p class="mg-loading-bytes" data-mg="bytes"></p>
-  </section>
-
-  <section class="mg-main" data-mg="main" aria-label="Writing with the model" hidden>
-    <div class="mg-story" data-mg="story" tabindex="0" role="region" hidden></div>
-    <p class="mg-forgot" data-mg="forgot" hidden>This is longer than the model can remember, so it has forgotten the beginning.</p>
-
-    <form data-mg="form">
-      <label for="microgpt-input" data-mg="label"></label>
-      <div class="mg-row">
-        <textarea id="microgpt-input" rows="2" data-mg="input" aria-describedby="microgpt-hint"></textarea>
-        <button type="submit" class="mg-go" data-mg="go"></button>
-      </div>
-      <p class="mg-hint" id="microgpt-hint" data-mg="hint"></p>
-    </form>
-    <p class="mg-sr" aria-live="polite" data-mg="live"></p>
-
-    <dl class="mg-stats">
-      <div><dt>Speed</dt><dd data-mg="speed">Not started</dd></div>
-      <div><dt>Runs on</dt><dd data-mg="backend"></dd></div>
-      <div><dt>Model size</dt><dd data-mg="params"></dd></div>
-      <div><dt>Context used</dt><dd data-mg="context"></dd></div>
-    </dl>
-
-    <details class="mg-settings">
-      <summary>Settings</summary>
-      <label class="mg-sys" data-mg="systemBox" hidden>Instructions for the model (system prompt)
-        <textarea rows="2" maxlength="1000" data-mg="system"></textarea></label>
-      <div class="mg-fields">
-        <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
-          <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>
-        <label>Word choice (top-p) <output data-mg="topPOut"></output>
-          <input type="range" min="0.1" max="1" step="0.05" value="0.9" data-mg="topP"></label>
-        <label>Avoid repeats (repetition penalty) <output data-mg="penaltyOut"></output>
-          <input type="range" min="1" max="1.5" step="0.05" value="1.1" data-mg="penalty"></label>
-        <label>Seed (same number, same result)
-          <input type="number" min="0" max="4294967295" step="1" placeholder="Random" data-mg="seed"></label>
-      </div>
-      <button type="button" class="mg-quiet" data-mg="clearCache">Delete saved model files</button>
-    </details>
-  </section>
-
-  <p class="mg-foot" data-mg="foot"></p>
+  <dialog class="mg-privacy" data-mg="privacy" aria-labelledby="microgpt-privacy">
+    <div>
+      <p class="mg-big" role="heading" aria-level="2" id="microgpt-privacy">Privacy policy</p>
+      <p>What you write stays in your browser. The models run on your own device, so your messages and their answers are never sent anywhere. They are gone when you close or reload the page.</p>
+      <p>The model files are saved in your browser so they load faster next time. You can delete them under Settings.</p>
+      <p>This page has no accounts, cookies, ads or tracking. It is hosted on GitHub Pages, and GitHub logs the IP address of visitors for security.</p>
+      <p>These are very small models. They make things up and often get facts wrong, so don't rely on what they say.</p>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </div>
+  </dialog>
 </div>
 
 <script>

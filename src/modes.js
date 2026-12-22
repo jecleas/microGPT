@@ -4,7 +4,7 @@
 export function createModes({ storyOpening, storyLine }) {
   return {
     story: {
-      title: "Story buddy",
+      title: "Story",
       region: "The story so far",
       restart: "New story",
       labels: ["What should the story be about?", "What happens next?"],
@@ -17,13 +17,12 @@ export function createModes({ storyOpening, storyLine }) {
         ended: "The model thinks the story is finished. You can still add to it, or start a new one.",
       },
       endMark: "The end.",
-      foot: "This is a very small model. It only continues stories, and it makes everything up. What you write stays in your browser.",
       maxLength: 300,
       options: { temperature: 0.8, topP: 0.9, repetitionPenalty: 1.1 },
       prepare: (text, started) => (started ? storyLine(text) : storyOpening(text)),
     },
     chatml: {
-      title: "Tiny chat",
+      title: "Chat",
       region: "The chat so far",
       restart: "New chat",
       labels: ["Your message", "Your message"],
@@ -35,7 +34,6 @@ export function createModes({ storyOpening, storyLine }) {
         missing: "Type a message first.",
         cut: "That answer reached the length limit, so it may stop short.",
       },
-      foot: "This is a very small model. It makes things up and often gets facts wrong, so don't rely on its answers. Chats stay in your browser.",
       maxLength: 2000,
       options: { temperature: 0.2, topP: 0.9, repetitionPenalty: 1.1 },
       prepare: (text) => text,

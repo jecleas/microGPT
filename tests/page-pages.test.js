@@ -32,5 +32,19 @@ test("dist/index.html works straight from the repository", async (t) => {
   await say(page, "a small robot");
   assert.match(await turnDone(page), /there was a small robot\./);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+
+  assert.equal(await page.title(), "microGPT by Jeremy Wong");
+  for (const icon of await page.locator("link[rel*=icon]").evaluateAll((links) => links.map((l) => l.href)))
+    assert.equal((await page.request.get(icon)).status(), 200, icon);
+
+  const policy = page.getByRole("dialog", { name: "Privacy policy" }), link = page.getByRole("button", { name: "Privacy policy" });
+  await link.click();
+  assert.match(await policy.innerText(), /stays in your browser[^]*make things up/);
+  await page.keyboard.press("Escape");
+  await policy.waitFor({ state: "hidden" });
+  assert.ok(await link.evaluate((el) => el === document.activeElement));
+  await link.click();
+  await policy.getByRole("button", { name: "Close" }).click();
+  await policy.waitFor({ state: "hidden" });
   assert.deepEqual(missing, []);
 });

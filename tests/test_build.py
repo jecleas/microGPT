@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -90,7 +91,9 @@ class Page(unittest.TestCase):
 
     def test_page_is_safe_to_paste(self):
         build.check(self.html)
-        self.assertNotRegex(self.html, r"https?://", "the page must not mention outside hosts")
+        # The only outside address is a link to click. The page itself never contacts it.
+        outside = re.findall(r'.{9}https?://[^"\'\s<]*', self.html)
+        self.assertEqual(outside, ['<a href="https://www.linkedin.com/in/jeremyewong'])
         for bad in ("<body>", "]]>", "\u00e9", "<script></script>"):
             with self.assertRaises(SystemExit):
                 build.check(self.html + bad)

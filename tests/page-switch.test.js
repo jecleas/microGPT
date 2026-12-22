@@ -22,10 +22,10 @@ test("switching models", async (t) => {
     await part(page, "ask").waitFor();
     assert.match(await part(page, "askText").textContent(), /136 MB/);
     assert.ok(!site.requests.some((n) => n.startsWith(BIG)));
-    assert.equal(await part(page, "title").textContent(), "Tiny chat");
+    assert.equal(await part(page, "title").textContent(), "Chat");
     assert.equal(await part(page, "main").isVisible(), false, "the story page must not show under a chat model");
     await part(page, "askNo").click();
-    assert.equal(await part(page, "title").textContent(), "Story buddy");
+    assert.equal(await part(page, "title").textContent(), "Story");
     assert.equal(await part(page, "model").inputValue(), SMALL);
     assert.equal(await part(page, "main").isVisible(), true);
   });
@@ -36,7 +36,7 @@ test("switching models", async (t) => {
     await part(page, "askYes").click();
     await page.waitForFunction(() => document.querySelectorAll(".mg-lit").length > 2);
     await choose(SMALL);
-    await loaded("Story buddy");
+    await loaded("Story");
     const count = site.requests.length;
     await page.waitForTimeout(500);
     assert.equal(site.requests.length, count);
@@ -50,12 +50,12 @@ test("switching models", async (t) => {
     await page.waitForFunction(() => document.querySelector(".mg-model")?.textContent.length > 20);
     await choose(BIG); // stops the story
     await part(page, "askYes").click();
-    await loaded("Tiny chat");
+    await loaded("Chat");
     assert.equal(await part(page, "story").textContent(), "");
     await say(page, "Hi");
     await turnDone(page);
     await choose(SMALL);
-    await loaded("Story buddy");
+    await loaded("Story");
     const story = await part(page, "story").innerText();
     assert.match(story, /there was a red kite\.\s+\w+/);
     assert.doesNotMatch(story, /Hi/);
@@ -79,11 +79,11 @@ test("switching models", async (t) => {
     let big = 0;
     for (let i = 0; i < 5; i++) {
       await choose(BIG);
-      await loaded("Tiny chat"); // saved files, so it does not ask
+      await loaded("Chat"); // saved files, so it does not ask
       assert.equal(await asked(), false);
       if (i === 4) big = await memory();
       await choose(SMALL);
-      await loaded("Story buddy");
+      await loaded("Story");
       assert.equal(page.workers().length, 1);
       sizes.push(await memory());
     }

@@ -7,9 +7,11 @@
 The page contains each model's manifest hash, so rebuild it after converting a model.
 """
 import argparse
+import base64
 import hashlib
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
 ENGINE = [
-    "sampler.js", "math.js", "llama.js", "weights.js",
+    "sampler.js", "math.js", "llama.js", "llama-gpu.js", "weights.js",
     "tokenizer-llama2c.js", "tokenizer-bpe.js", "text-stream.js",
     "story.js", "chat.js", "host.js",
 ]
@@ -71,6 +73,7 @@ def check(html):
     if html.count("</script") != 2:
         sys.exit("A script contains </script, which would end it early")
     css = re.sub(r"/\*.*?\*/", "", (SRC / "style.css").read_text(), flags=re.S)
+    css = re.sub(r'url\("[^"]*"\)', "", css)
     for selector in re.findall(r"([^{};]+)\{", css):
         if not selector.strip().startswith("@") and not all("#microgpt" in s for s in re.split(r",(?![^(]*\))", selector)):
             sys.exit(f"CSS selector is not limited to #microgpt: {selector.strip()}")
@@ -81,10 +84,15 @@ PAGES_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>microGPT</title>
+<title>microGPT by Jeremy Wong</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a2f5c">
 <style>
-body {{ margin: 0; padding: 1.5rem 1rem; background: #f6f7fb; }}
-@media (prefers-color-scheme: dark) {{ body {{ background: #0e1022; }} }}
+body {{ margin: 0; background: #ffffff; }}
+#microgpt {{ display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }}
+#microgpt footer {{ margin-top: auto; }}
+@media (prefers-color-scheme: dark) {{ body {{ background: #0a1524; }} }}
 </style>
 </head>
 <body>
@@ -103,7 +111,9 @@ def build_fragment(models, folder=DIST_MODELS, base_url=""):
         bundle(PAGE), "",
         f"boot({json.dumps(catalogue(models, folder), indent=2)});", "})();",
     ])
-    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js, "MODELS": json.dumps(models),
+    font = base64.b64encode((SRC / "font.woff2").read_bytes()).decode()
+    icon = (SRC / "icon.svg").read_text().strip().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
+    parts = {"CSS": (SRC / "style.css").read_text().strip().replace("{{FONT}}", font), "ICON": icon, "JS": js, "MODELS": json.dumps(models),
              "BASE_URL": json.dumps(base_url)[1:-1].replace("<", "\\u003c")}
     html = re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], (SRC / "page.html").read_text())
     check(html)
@@ -126,6 +136,12 @@ def build_pages(models, folder=DIST_MODELS, out=ROOT / "dist" / "index.html", ba
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(PAGES_TEMPLATE.format(fragment=fragment))
+    # The tab icon: the mark on a navy square.
+    mark = re.search(r"<path.*?/>", (SRC / "icon.svg").read_text())[0]
+    (out.parent / "icon.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#0a2f5c"/>'
+        f'<g fill="#ffffff" transform="translate(6.4 4.8) scale(.8)">{mark}</g></svg>')
+    shutil.copyfile(SRC / "apple-touch-icon.png", out.parent / "apple-touch-icon.png")
     return out
 
 

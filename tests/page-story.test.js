@@ -72,7 +72,7 @@ test("the page with stories260K", async (t) => {
       return page.evaluate(() => getComputedStyle(document.getElementById("microgpt")).backgroundColor);
     };
     assert.equal(await surface("light", "dark"), "rgb(255, 255, 255)");
-    assert.equal(await surface("dark", "light"), "rgb(22, 25, 48)");
+    assert.equal(await surface("dark", "light"), "rgb(10, 21, 36)");
     site.wrap = (html) => html;
   });
 });
