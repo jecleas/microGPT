@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Inline src/ into one HTML fragment, dist/confluence.html.
+
+    python3 build.py
+    python3 build.py --base-url "https://files.example/models/"
+
+The page contains each model's manifest hash, so rebuild it after converting a model.
+"""
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
+
+SRC = ROOT / "src"
+ENGINE = ["sampler.js", "llama.js", "weights.js", "tokenizer-llama2c.js", "story.js", "host.js"]
+PAGE = ["sha256.js", "cache.js", "loader.js", "engine-client.js", "app.js"]
+
+
+def bundle(names):
+    """Join modules into one scope by dropping their import and export keywords."""
+    out, seen = [], {}
+    for name in names:
+        code = (SRC / name).read_text()
+        for top in re.findall(r"^(?:export )?(?:async )?(?:function|class|const|let) (\w+)", code, re.M):
+            if top in seen:
+                sys.exit(f"{top} is defined in both {seen[top]} and {name}")
+            seen[top] = name
+        code = re.sub(r"^import .*;.*\n", "", code, flags=re.M)
+        code = re.sub(r"^export ", "", code, flags=re.M)
+        if re.search(r"^(import|export)\b", code, re.M):
+            sys.exit(f"{name} has an import or export that build.py can't inline")
+        out.append(code.strip())
+    return "\n\n".join(out)
+
+
+def catalogue(models, folder):
+    entries = []
+    for model in models:
+        path = Path(folder) / f"{model}-manifest.json"
+        if not path.exists():
+            sys.exit(f"{path} is missing. Run scripts/convert.py {model} first.")
+        raw = path.read_bytes()
+        m = json.loads(raw)
+        entries.append({
+            "id": model, "name": m["name"], "parameters": m["parameters"],
+            "bytes": sum(f["size"] for f in m["files"]),
+            "manifest": {"name": path.name, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
+        })
+    return entries
+
+
+def check(html):
+    """Things that break when pasted into a wiki macro."""
+    if not html.isascii():
+        bad = next(c for c in html if not c.isascii())
+        sys.exit(f"The page contains {bad!r}. Use an escape so no encoding can damage it.")
+    for pattern in (r"<!doctype", r"</?(html|head|body)\b", r"\]\]>"):
+        if re.search(pattern, html, re.I):
+            sys.exit(f"The page must not contain {pattern}")
+    if html.count("</script") != 2:
+        sys.exit("A script contains </script, which would end it early")
+    css = re.sub(r"/\*.*?\*/", "", (SRC / "style.css").read_text(), flags=re.S)
+    for selector in re.findall(r"([^{};]+)\{", css):
+        if not selector.strip().startswith("@") and not all("#microgpt" in s for s in re.split(r",(?![^(]*\))", selector)):
+            sys.exit(f"CSS selector is not limited to #microgpt: {selector.strip()}")
+
+
+def build(models, folder=DIST_MODELS, out=ROOT / "dist" / "confluence.html", base_url=""):
+    js = "\n".join([
+        "(function () {", '"use strict";', "",
+        "// Engine. Its source also becomes the Web Worker.",
+        "function engineModule() {", '"use strict";', bundle(ENGINE),
+        "return { createHost, runWorker, storyOpening, storyLine };", "}", "",
+        bundle(PAGE), "",
+        f"boot({json.dumps(catalogue(models, folder), indent=2)});", "})();",
+    ])
+    parts = {"CSS": (SRC / "style.css").read_text().strip(), "JS": js,
+             "BASE_URL": json.dumps(base_url)[1:-1].replace("<", "\\u003c")}
+    html = re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], (SRC / "page.html").read_text())
+    check(html)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html)
+    for f in [out, *(ROOT / "dist").rglob("*")]:
+        if f.is_file() and f.stat().st_size > MAX_BYTES:
+            sys.exit(f"{f} is {f.stat().st_size:,} bytes, over the limit of {MAX_BYTES:,}")
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--models", nargs="+", default=["stories15m"])
+    ap.add_argument("--model-dir", default=DIST_MODELS)
+    ap.add_argument("--base-url", default="")
+    ap.add_argument("--out", default=ROOT / "dist" / "confluence.html")
+    a = ap.parse_args()
+    out = build(a.models, a.model_dir, a.out, a.base_url)
+    print(f"{out}: {out.stat().st_size:,} bytes")
+
+
+if __name__ == "__main__":
+    main()

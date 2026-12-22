@@ -1,0 +1,6 @@
+{
+  "name": "microgpt",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test \"tests/*.test.js\" && python3 -m unittest discover -s tests" }
+}
