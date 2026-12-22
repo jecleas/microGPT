@@ -6,6 +6,7 @@
 """
 import hashlib
 import os
+import ssl
 import sys
 import time
 import urllib.request
@@ -43,6 +44,23 @@ SOURCES = {
 DEFAULT = ["stories260k", "stories15m", "llama2c"]
 
 
+def _ssl_context():
+    paths = ssl.get_default_verify_paths()
+    if paths.cafile or paths.capath:
+        return None
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    if os.path.exists("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return None
+
+
+SSL_CONTEXT = _ssl_context()
+
+
 def sha256(path):
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -55,7 +73,7 @@ def fetch(model, name, url, pinned):
         tmp = dest.with_name(dest.name + ".part")
         for attempt in range(1, 5):
             try:
-                with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+                with urllib.request.urlopen(url, timeout=60, context=SSL_CONTEXT) as r, open(tmp, "wb") as f:
                     want = r.headers.get("Content-Length")
                     while chunk := r.read(1 << 20):
                         f.write(chunk)
