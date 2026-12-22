@@ -23,6 +23,14 @@ The page holds the hash of each manifest, so rebuild it whenever you convert a m
 
 ## Publish
 
+### GitHub Pages
+
+1. In your GitHub repo go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+2. Push to `main` (or allow `feature/gem` in **Settings → Environments → github-pages**). The workflow in `.github/workflows/pages.yml` deploys `dist/` directly (`dist/index.html` loads models from `models/`).
+3. To preview locally: `python3 -m http.server 8000 -d dist` and open `http://localhost:8000/`.
+
+### Confluence / static host
+
 1. Upload the `dist/models/<model>-*` files for every model included in the build. Keep the names unchanged.
 2. Open `dist/confluence.html` and edit the settings at the top:
    - `baseUrl` if all the files share one address, such as `/download/attachments/<page id>/`

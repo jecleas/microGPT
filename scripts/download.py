@@ -76,19 +76,37 @@ def fetch(model, name, url, pinned):
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         tmp = dest.with_name(dest.name + ".part")
-        for attempt in range(1, 5):
+        for attempt in range(1, 13):
             try:
-                with urllib.request.urlopen(url, timeout=60, context=SSL_CONTEXT) as r, open(tmp, "wb") as f:
-                    want = r.headers.get("Content-Length")
-                    while chunk := r.read(1 << 20):
-                        f.write(chunk)
-                if want and tmp.stat().st_size != int(want):
+                existing = tmp.stat().st_size if tmp.exists() else 0
+                headers = {"Range": f"bytes={existing}-"} if existing else {}
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=60, context=SSL_CONTEXT) as r:
+                    resumed = existing > 0 and r.status == 206
+                    cr = r.headers.get("Content-Range")
+                    cl = r.headers.get("Content-Length")
+                    if resumed and cr and "/" in cr and cr.rsplit("/", 1)[1].isdigit():
+                        want = int(cr.rsplit("/", 1)[1])
+                    elif cl:
+                        want = (existing if resumed else 0) + int(cl)
+                    else:
+                        want = None
+                    with open(tmp, "ab" if resumed else "wb") as f:
+                        while chunk := r.read(1 << 20):
+                            f.write(chunk)
+                if want and tmp.stat().st_size != want:
                     raise OSError(f"got {tmp.stat().st_size} of {want} bytes")
                 break
-            except OSError as e:
-                if attempt == 4:
+            except urllib.error.HTTPError as e:
+                if e.code == 416 and tmp.exists():
+                    tmp.unlink()
+                elif attempt == 12:
                     raise SystemExit(f"{url}: {e}")
-                time.sleep(2 ** attempt)
+                time.sleep(min(30, 2 ** attempt))
+            except OSError as e:
+                if attempt == 12:
+                    raise SystemExit(f"{url}: {e}")
+                time.sleep(min(30, 2 ** attempt))
         os.replace(tmp, dest)
     digest = sha256(dest)
     if pinned and digest != pinned:
