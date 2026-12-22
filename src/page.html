@@ -12,6 +12,10 @@
   defaultModel  The model that loads first. If empty, the first in the list below.
   models    Which models to offer. Switching to a big one asks first.
             Remove a model if you haven't uploaded its files.
+  systemPrompt  What chat models are told before every chat. {model} becomes the model's
+            name. If empty, each model uses the prompt it was trained with.
+  backend   "auto" uses the GPU if there is one, and otherwise the CPU. "cpu" never uses
+            the GPU. "gpu" also accepts a slow software GPU, for testing.
   maxContext  The most tokens a model may remember. Lower this to save memory.
 -->
 <script>
@@ -21,6 +25,12 @@ window.microgptSettings = {
   },
   defaultModel: "",
   models: {{MODELS}},
+  systemPrompt: "You are {model}, a small AI model running in the visitor's web browser. " +
+    "Give short, friendly answers. Jeremy Wong is the person who built this page. " +
+    "You only know one thing about Jeremy Wong: the LinkedIn page linkedin.com/in/jeremyewong. " +
+    "For any question about Jeremy Wong, say: \"Jeremy Wong built this page. " +
+    "To learn more or get in touch, visit linkedin.com/in/jeremyewong\"",
+  backend: "auto",
   maxContext: 1024
 };
 </script>
@@ -84,7 +94,7 @@ window.microgptSettings = {
     <details class="mg-settings">
       <summary>Settings</summary>
       <label class="mg-sys" data-mg="systemBox" hidden>Instructions for the model (system prompt)
-        <textarea rows="2" maxlength="1000" data-mg="system"></textarea></label>
+        <textarea rows="5" maxlength="1000" data-mg="system"></textarea></label>
       <div class="mg-fields">
         <label>Adventurousness (temperature) <output data-mg="temperatureOut"></output>
           <input type="range" min="0" max="1.5" step="0.1" value="0.8" data-mg="temperature"></label>

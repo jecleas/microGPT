@@ -19,7 +19,7 @@ from settings import DIST_MODELS, MAX_BYTES  # noqa: E402
 
 SRC = ROOT / "src"
 ENGINE = [
-    "sampler.js", "math.js", "llama.js", "weights.js",
+    "sampler.js", "math.js", "llama.js", "llama-gpu.js", "weights.js",
     "tokenizer-llama2c.js", "tokenizer-bpe.js", "text-stream.js",
     "story.js", "chat.js", "host.js",
 ]

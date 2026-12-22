@@ -18,7 +18,7 @@ export async function startEngine(engineModule, onMessage) {
   return {
     threaded: false,
     post: (message) => { handle(message); },
-    close: () => { handle({ type: "stop" }); open = false; },
+    close: () => { open = false; handle({ type: "close" }); },
   };
 }
 

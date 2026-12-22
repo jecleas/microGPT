@@ -29,7 +29,7 @@ export function startApp(root, catalogue, settings) {
   // One conversation per model, kept while the page is open.
   // turns: {role: "user" | "model", text, tokens?}; those before `start` no longer fit.
   const sessions = new Map(models.map((m) => [m.id, {
-    turns: [], start: 0, state: "", forgot: false, draft: "", seed: "", system: m.system, options: { ...modes[m.mode].options },
+    turns: [], start: 0, state: "", forgot: false, draft: "", seed: "", system: settings.systemPrompt ? settings.systemPrompt.replaceAll("{model}", m.name) : m.system, options: { ...modes[m.mode].options },
   }]));
 
   let info, mode, session; // the current model
@@ -39,6 +39,7 @@ export function startApp(root, catalogue, settings) {
   let placed = new Set();
   let live = null; // {el, tokens} while the model is writing
   let context = 0;
+  let backend = settings.backend;
 
   // ---- Choosing a model ----
 
@@ -188,7 +189,7 @@ export function startApp(root, catalogue, settings) {
         const started = await startEngine(engineModule, onMessage);
         if (signal.aborted) return started.close();
         engine = started;
-        engine.post({ type: "load", manifest, maxContext: settings.maxContext });
+        engine.post({ type: "load", manifest, maxContext: settings.maxContext, backend, systemPrompt: session.system });
       }
       const { files } = manifest;
       await loadPieces(files.filter((f) => !placed.has(f.name)), options, (file, bytes) => {
@@ -215,7 +216,7 @@ export function startApp(root, catalogue, settings) {
       context = message.context;
       parts.loading.hidden = true;
       parts.main.hidden = false;
-      parts.backend.textContent = engine.threaded ? "CPU (background)" : "CPU (this page)";
+      parts.backend.textContent = message.gpu ? "GPU" : engine.threaded ? "CPU (background)" : "CPU (this page)";
       showContext(0);
       refresh();
       parts.story.scrollTop = parts.story.scrollHeight;
@@ -241,6 +242,12 @@ export function startApp(root, catalogue, settings) {
       parts.input.value = text.trim();
       refresh();
       parts.hint.textContent = "That is too long for the model to read. Make it shorter.";
+    } else if (message.type === "gpufailed") {
+      backend = "cpu";
+      unload();
+      parts.notice.textContent = "Your graphics card stopped working with this page, so models now run on the CPU, which is slower.";
+      parts.notice.hidden = false;
+      load();
     } else if (message.type === "error") {
       unload();
       showError(`The model hit a problem: ${message.message}`);

@@ -19,6 +19,9 @@ python3 -m http.server 8000 -d dist    # then open http://localhost:8000/
 
 The last column compares the int8 weights here with the float32 originals, over 200 tokens.
 
+The page uses the visitor's graphics card if the browser supports WebGPU, and the CPU if not. "Runs
+on" shows which. WebGPU needs an https address (or localhost).
+
 ## Publish
 
 ### GitHub Pages
@@ -35,6 +38,8 @@ The last column compares the int8 weights here with the float32 originals, over 
    - `fileUrls` if each file has its own address. Include each manifest.
    - `models` to list only the models you uploaded
    - `defaultModel` to choose which one loads first
+   - `systemPrompt` to change what chat models are told before every chat
+   - `backend` to turn the GPU off
 3. Paste the whole file into the HTML macro, or host it as it is.
 
 If the files are on a different site from the page, that site must allow the page to read them (CORS).
@@ -79,6 +84,7 @@ npm test
 | --- | --- |
 | `src/math.js` | Matrix, lookup and attention code used by the engine |
 | `src/llama.js` | CPU engine for Llama-style models, including Qwen2 |
+| `src/llama-gpu.js` | The same model on the GPU, through WebGPU |
 | `src/weights.js` | Copies each file into its final buffers |
 | `src/tokenizer-llama2c.js`, `src/tokenizer-bpe.js` | Tokenizers |
 | `src/sampler.js` | Temperature, top-p, repetition penalty, seed |
