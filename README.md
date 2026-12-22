@@ -15,7 +15,7 @@ python3 -m http.server 8000 -d dist    # then open http://localhost:8000/
 | --- | --- | --- | --- |
 | TinyStories 15M (default) | Takes turns telling a story | 16 MB | 98.5-99.5% |
 | SmolLM2 135M | Chat | 136 MB | 94-96% |
-| GPT-2 small | Continues any text | 126 MB | 96.5-99% |
+| Qwen2.5 0.5B | Chat. The best answers, and the slowest | 499 MB | 96.5-97% |
 
 The last column compares the int8 weights here with the float32 originals, over 200 tokens.
 
@@ -48,28 +48,27 @@ Needs Python 3.11+ with numpy. After editing `src/`, rebuild the page:
 python3 build.py    # dist/confluence.html and dist/index.html
 ```
 
-To convert the models again from the originals (about 900 MB of downloads):
+To convert the models again from the originals (about 1.3 GB of downloads):
 
 ```sh
 python3 scripts/download.py
-python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2
+python3 scripts/convert.py stories260k stories15m smollm2-135m qwen2.5-0.5b
 python3 build.py    # the page holds each manifest's hash, so always rebuild it
 ```
 
 `MAX_BYTES` in `scripts/settings.py` limits every output file to 5,000,000 bytes. The build stops if
 one is over.
 
-`convert.py` can also convert Qwen2.5 0.5B (int4), but it is not in `dist/` and has not been checked
-against the original.
+GitHub Pages allows 1 GB per site, and `dist/` is about 650 MB.
 
 ## Test
 
-Needs Node 22+, gcc, and Playwright with Chromium. The SmolLM2 and GPT-2 references also need torch
+Needs Node 22+, gcc, and Playwright with Chromium. The SmolLM2 and Qwen references also need torch
 and transformers.
 
 ```sh
 python3 scripts/reference.py    # expected results from the original implementations
-python3 scripts/convert.py stories260k stories15m smollm2-135m gpt2 --dtype f32 --out models/f32
+python3 scripts/convert.py stories260k stories15m smollm2-135m qwen2.5-0.5b --dtype f32 --out models/f32
 python3 scripts/convert.py stories260k --out models/split --max-bytes 20000
 npm test
 ```
@@ -78,12 +77,12 @@ npm test
 
 | Path | Purpose |
 | --- | --- |
-| `src/math.js` | Matrix, lookup and attention code shared by both engines |
-| `src/llama.js`, `src/gpt2.js` | CPU engines: Llama style (also Qwen2), and GPT-2 |
+| `src/math.js` | Matrix, lookup and attention code used by the engine |
+| `src/llama.js` | CPU engine for Llama-style models, including Qwen2 |
 | `src/weights.js` | Copies each file into its final buffers |
 | `src/tokenizer-llama2c.js`, `src/tokenizer-bpe.js` | Tokenizers |
 | `src/sampler.js` | Temperature, top-p, repetition penalty, seed |
-| `src/story.js`, `src/chat.js`, `src/free-text.js` | Prompts, turn endings and trimming for each kind of model |
+| `src/story.js`, `src/chat.js` | Prompts, turn endings and trimming for each kind of model |
 | `src/host.js` | Runs a model in a worker, or on the main thread |
 | `src/loader.js`, `src/cache.js` | Download, check, retry and save model files |
 | `src/app.js`, `src/modes.js`, `src/page.html`, `src/style.css` | The page |

@@ -28,7 +28,7 @@ test("dist/index.html works straight from the repository", async (t) => {
   await page.goto(`http://localhost:${server.address().port}/microGPT/`);
   await ready(page);
   assert.deepEqual(await part(page, "model").locator("option").allTextContents(),
-    ["TinyStories 15M (16 MB)", "SmolLM2 135M (136 MB)", "GPT-2 small (126 MB)"]);
+    ["TinyStories 15M (16 MB)", "SmolLM2 135M (136 MB)", "Qwen2.5 0.5B (499 MB)"]);
   await say(page, "a small robot");
   assert.match(await turnDone(page), /there was a small robot\./);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);

@@ -22,7 +22,10 @@ test("switching models", async (t) => {
     await part(page, "ask").waitFor();
     assert.match(await part(page, "askText").textContent(), /136 MB/);
     assert.ok(!site.requests.some((n) => n.startsWith(BIG)));
+    assert.equal(await part(page, "title").textContent(), "Tiny chat");
+    assert.equal(await part(page, "main").isVisible(), false, "the story page must not show under a chat model");
     await part(page, "askNo").click();
+    assert.equal(await part(page, "title").textContent(), "Story buddy");
     assert.equal(await part(page, "model").inputValue(), SMALL);
     assert.equal(await part(page, "main").isVisible(), true);
   });
