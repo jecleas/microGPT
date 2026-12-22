@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Fetch model sources into models/<model>/.
+
+    python3 scripts/download.py                 # the two stories models
+    python3 scripts/download.py smollm2-135m    # a named model
+"""
+import hashlib
+import os
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+from settings import MODELS
+
+HF = "https://huggingface.co"
+TINY = f"{HF}/karpathy/tinyllamas/resolve/main"
+SMOL = f"{HF}/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main"
+LLAMA2C = "https://raw.githubusercontent.com/karpathy/llama2.c/master"
+
+# model -> {local name: (url, pinned sha256 or None)}
+SOURCES = {
+    "stories260k": {
+        "model.bin": (f"{TINY}/stories260K/stories260K.bin",
+                      "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696"),
+        "tokenizer.bin": (f"{TINY}/stories260K/tok512.bin",
+                      "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312"),
+    },
+    "stories15m": {
+        "model.bin": (f"{TINY}/stories15M.bin",
+                      "cd590644d963867a2b6e5a1107f51fad663c41d79c149fbecbbb1f95fa81f49a"),
+        "tokenizer.bin": (f"{LLAMA2C}/tokenizer.bin",
+                      "50a52ef822ee9e83de5ce9d0be0a025a773d019437f58b5ff9dcafb063ece361"),
+    },
+    "smollm2-135m": {
+        n: (f"{SMOL}/{n}", None)
+        for n in ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
+    },
+    # Reference implementation, used only by the tests.
+    "llama2c": {"run.c": (f"{LLAMA2C}/run.c",
+                      "9c4f2d5c6ae01b71726d1cc37530d71e60bff0ec7cc012565f16a43c1ca658bd")},
+}
+DEFAULT = ["stories260k", "stories15m", "llama2c"]
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def fetch(model, name, url, pinned):
+    dest = MODELS / model / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        tmp = dest.with_name(dest.name + ".part")
+        for attempt in range(1, 5):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+                    want = r.headers.get("Content-Length")
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+                if want and tmp.stat().st_size != int(want):
+                    raise OSError(f"got {tmp.stat().st_size} of {want} bytes")
+                break
+            except OSError as e:
+                if attempt == 4:
+                    raise SystemExit(f"{url}: {e}")
+                time.sleep(2 ** attempt)
+        os.replace(tmp, dest)
+    digest = sha256(dest)
+    if pinned and digest != pinned:
+        raise SystemExit(f"{dest}: SHA-256 is {digest}, expected {pinned}. Delete it and retry.")
+    return f"{model}/{name}  {dest.stat().st_size:,} bytes  {digest}"
+
+
+def main():
+    names = sys.argv[1:] or DEFAULT
+    if unknown := set(names) - set(SOURCES):
+        raise SystemExit(f"Unknown: {', '.join(unknown)}. Choose from: {', '.join(SOURCES)}")
+    jobs = [(m, n, u, s) for m in names for n, (u, s) in SOURCES[m].items()]
+    with ThreadPoolExecutor(4) as pool:
+        for line in pool.map(lambda j: fetch(*j), jobs):
+            print(line)
+
+
+if __name__ == "__main__":
+    main()

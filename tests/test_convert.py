@@ -1,0 +1,81 @@
+import hashlib
+import json
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from convert import read_llama2c  # noqa: E402
+from settings import MAX_BYTES, MODELS  # noqa: E402
+
+
+def rebuild(folder, model):
+    """Read tensors back from the manifest without using the converter's code."""
+    m = json.loads((folder / f"{model}-manifest.json").read_text())
+    out = {}
+    for t in m["tensors"]:
+        cols = t["shape"][1] if len(t["shape"]) == 2 else 1
+        rows, end = [], 0
+        for p in t["parts"]:
+            a, b = p["rows"]
+            assert a == end, "rows must be contiguous"
+            end = b
+            raw = (folder / p["file"]).read_bytes()
+            if t["dtype"] == "q8":
+                assert p["scale_offset"] % 4 == 0
+                q = np.frombuffer(raw, np.int8, (b - a) * cols, p["offset"]).reshape(-1, cols)
+                s = np.frombuffer(raw, "<f4", b - a, p["scale_offset"])
+                rows.append((q.astype(np.float32) * s[:, None], s))
+            else:
+                assert p["offset"] % 4 == 0
+                rows.append((np.frombuffer(raw, "<f4", (b - a) * cols, p["offset"]).reshape(-1, cols), None))
+        assert end == t["shape"][0]
+        out[t["name"]] = (np.concatenate([r[0] for r in rows]).reshape(t["shape"]),
+                          None if rows[0][1] is None else np.concatenate([r[1] for r in rows]))
+    return m, out
+
+
+class Convert(unittest.TestCase):
+    def test_float32_is_lossless(self):
+        for model in ("stories260k", "stories15m"):
+            _, source = read_llama2c(MODELS / model / "model.bin")
+            _, got = rebuild(MODELS / "f32", model)
+            self.assertEqual(set(source), set(got))
+            for name, w in source.items():
+                self.assertTrue(np.array_equal(w, got[name][0]), name)
+
+    def test_int8_error_is_at_most_half_a_step(self):
+        for model in ("stories260k", "stories15m"):
+            _, source = read_llama2c(MODELS / model / "model.bin")
+            _, got = rebuild(ROOT / "dist/models", model)
+            for name, w in source.items():
+                value, scale = got[name]
+                if scale is None:
+                    self.assertTrue(np.array_equal(w, value), name)
+                else:
+                    self.assertLessEqual((np.abs(w - value) / scale[:, None]).max(), 0.5001, name)
+
+    def test_stories15m_file_counts(self):
+        m, _ = rebuild(ROOT / "dist/models", "stories15m")
+        kinds = [f["kind"] for f in m["files"]]
+        self.assertEqual((kinds.count("embed"), kinds.count("layer")), (2, 6))
+        norm = next(t for t in m["tensors"] if t["name"] == "norm")
+        self.assertEqual(norm["parts"][0]["file"], "stories15m-layer-5.bin")
+
+    def test_every_file_is_within_the_limit_and_matches_its_hash(self):
+        self.assertEqual(MAX_BYTES, 5_000_000)
+        for f in (ROOT / "dist").rglob("*"):
+            if f.is_file():
+                self.assertLessEqual(f.stat().st_size, MAX_BYTES, f.name)
+        for path in (ROOT / "dist/models").glob("*-manifest.json"):
+            for f in json.loads(path.read_text())["files"]:
+                data = (path.parent / f["name"]).read_bytes()
+                self.assertEqual(len(data), f["size"])
+                self.assertEqual(hashlib.sha256(data).hexdigest(), f["sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main()
